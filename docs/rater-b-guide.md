@@ -27,7 +27,7 @@ Keep the clone in a path without `:` in it; a colon breaks the venv.
 ## 2. Rules
 
 - **Only photos we take ourselves.** No scraping from Reddit, Instagram, YouTube or anywhere else. The brief forbids it (section 2), and the repo is public.
-- **No downloaded images for training, labelling or evaluation.** The one licensed set the brief allows, Roboflow "latte-art-hearts", may only be used to tune rim detection and segmentation (section 6.6). Check its licence before downloading. Put it in `data/dev_external/` (gitignored) and run `make qa ARGS=--dev` / `make features ARGS=--dev`. It never touches training.
+- **No downloaded images for training, labelling or evaluation.** The one licensed set the brief allows, Roboflow "latte-art-hearts", may only be used to tune rim detection and segmentation (section 6.6). Its page says CC BY 4.0, but many of its files are iStock stock photos, which the uploader can't relicense. Import it with `make devset SRC=<the downloaded zip>`: that drops the stock photos, strips metadata and puts the rest in `data/dev_external/` (gitignored). Then run `make qa ARGS=--dev` / `make features ARGS=--dev`. It never touches training.
 - **A friend pouring?** Only on our rig, with their written OK, under a guest pourer ID: `make schedule ... POURER=C ARGS=--guest`.
 - **Never commit `data/raw_full/`** (the original photos). `make ingest` strips EXIF and GPS before anything goes into `data/raw/`.
 - **Log your Claude Code sessions** in [ai-use-log.md](ai-use-log.md) with "At the keyboard: Rater B". You need it for your AI declaration.

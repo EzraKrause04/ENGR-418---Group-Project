@@ -11,7 +11,7 @@ import os
 import re
 import tempfile
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, BinaryIO, Iterable
 
 import numpy as np
 import pandas as pd
@@ -153,7 +153,7 @@ def to_8bit_rgb(im: Image.Image) -> Image.Image:
     return im.convert("RGB")
 
 
-def strip_and_resize(src: Path, dst: Path, max_side: int, quality: int = 95) -> tuple[int, int]:
+def strip_and_resize(src: Path | BinaryIO, dst: Path, max_side: int, quality: int = 95) -> tuple[int, int]:
     """Write an EXIF-free, upright copy of ``src`` with longest side ``max_side``.
 
     The EXIF orientation is applied to the pixels first (so the photo stays

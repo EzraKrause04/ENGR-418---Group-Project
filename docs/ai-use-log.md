@@ -391,3 +391,16 @@ anything it can't know (especially "Changed by hand").
 - **Files created or changed:** `docs/rater-b-guide.md`, `README.md` (link), `Makefile` (`label` takes `ARGS`).
 - **Verification:** every command in the guide was checked against the Makefile and the scripts' options.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-11-28: Importer for the external dev set
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** prepare to use the Roboflow Universe "latte-art-hearts" set for developing rim detection and segmentation only (section 6.6). Added `make devset SRC=<export.zip or folder>` (`scripts/import_dev.py`).
+  - It reads the export in memory (a zip is never extracted, and paths with `..` or hidden parts are skipped).
+  - It drops files named as commercial stock photos (iStock, Getty, Shutterstock and others), drops names given in `--exclude-list`, and keeps one copy per original image (Roboflow's augmented copies share a name).
+  - It strips all metadata and resizes like `make ingest`. It doesn't keep the set's class labels.
+  - It writes `data/dev_external/latte-art-hearts/` (gitignored) with `MANIFEST.csv` (what was kept or dropped, and why) and `PROVENANCE.txt` (source, licence, credit, rules).
+- **Key prompts (summary):** "sure let's do the latte-art-hearts route"; then "Use non-iStock ones". Claude Code checked the dataset page in the browser: it is listed as CC BY 4.0 with 115 images, but 16 of the first 50 file names are `istockphoto-…-612x612.jpg`. The uploader can't relicense iStock photos, so those are excluded. Claude Code recommended asking the instructor before using the rest; the students decided to use the non-stock images for pipeline development only.
+- **Files created or changed:** `scripts/import_dev.py`, `tests/test_import_dev.py`, `Makefile` (`devset`; `make help` now shows only the command list), `src/latte/io.py` (`strip_and_resize` also takes an in-memory file).
+- **Verification:** tests on a fake Roboflow-style export: stock and duplicate files dropped, GPS EXIF removed, a corrupt file and a `..` path skipped, the exclude list, refusing to overwrite without `--replace`, a folder instead of a zip, and `make qa ARGS=--dev` on the result. Nothing has been downloaded yet.
+- **Changed by hand afterwards:** _(student to fill in)_

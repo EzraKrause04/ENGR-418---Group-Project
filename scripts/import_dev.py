@@ -1,0 +1,295 @@
+"""Import an external development image set into data/dev_external/ (section 6.6).
+
+    make devset SRC=~/Downloads/latte-art-hearts.zip
+    make devset SRC=~/Downloads/latte-art-hearts          # a folder works too (Safari unzips downloads)
+    make devset SRC=... ARGS="--replace --exclude-list dev_drop.txt"
+
+The only set the brief allows is the Roboflow Universe "latte-art-hearts" set,
+and only for developing rim detection and segmentation: these images are
+never used for labelling, training or evaluation, and the folder is gitignored.
+
+What it does, for every .jpg/.jpeg/.png in the export (a zip is read in
+memory and never extracted, so no path inside it can write anywhere):
+
+- **Drops stock photos.** Files whose original name marks them as commercial
+  stock (iStock, Getty, Shutterstock, Adobe Stock, Dreamstime, ...). The
+  uploader can't relicense those under CC BY, so we don't use them at all.
+- **Drops names you list** with ``--exclude-list FILE`` (one original file
+  name per line, ``#`` for comments), e.g. watermarked images found in QA.
+- **Keeps one copy per original image.** Roboflow renames files to
+  ``<name>_<ext>.rf.<hash>.<ext>``, and augmented copies share ``<name>``.
+- **Strips all metadata** (EXIF incl. GPS, XMP, ICC) and resizes to 1024 px,
+  exactly like ``make ingest``.
+- **Ignores the class folders.** The set's scores are never read or stored.
+
+It writes ``data/dev_external/<name>/<id>.jpg``, plus ``MANIFEST.csv`` (one row
+per file in the export: what was kept or dropped, and why) and
+``PROVENANCE.txt`` (source, licence, attribution, the rules above).
+Then run ``make qa ARGS=--dev`` and ``make features ARGS=--dev``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import io
+import re
+import shutil
+import sys
+import warnings
+import zipfile
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Callable, Iterator
+
+import pandas as pd
+from PIL import Image
+
+from latte.io import DEFAULT_CONFIG, _atomic_write_csv, cfg_path, has_metadata, load_config, strip_and_resize
+
+DEFAULT_NAME = "latte-art-hearts"
+DEFAULT_URL = "https://universe.roboflow.com/home-r23oa/latte-art-hearts"
+DEFAULT_LICENSE = "CC BY 4.0"
+DEFAULT_CREDIT = 'Roboflow Universe workspace "Home" (home-r23oa)'
+
+# Commercial stock libraries: an uploader can't relicense these images.
+STOCK = re.compile(
+    r"istock|getty|shutterstock|adobe[-_ ]?stock|dreamstime|depositphotos|123rf|alamy|bigstock|canstock"
+    r"|stock[-_ ]?photo|pond5|agefotostock|masterfile|superstock|fotolia|colourbox|panthermedia",
+    re.IGNORECASE,
+)
+ROBOFLOW_NAME = re.compile(r"^(?P<orig>.+)_(?P<ext>jpe?g|png|webp|bmp|gif|tiff?|heic)\.rf\.[0-9a-zA-Z]+$", re.IGNORECASE)
+SPLITS = ("train", "valid", "test")
+MAX_MEMBER_BYTES = 50 * 1024 * 1024     # one image
+MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024  # the whole export, uncompressed
+MAX_PIXELS = 60_000_000
+
+MANIFEST_COLUMNS = ["dev_id", "source_file", "original_name", "split", "status", "sha256"]
+
+
+@dataclass
+class Member:
+    path: str          # path inside the export, POSIX style
+    size: int
+    read: Callable[[], bytes]
+
+
+def original_name(member_path: str) -> str:
+    """The file name before Roboflow renamed it (``heart02_jpg.rf.ab12.jpg`` -> ``heart02.jpg``)."""
+    p = PurePosixPath(member_path)
+    m = ROBOFLOW_NAME.match(p.stem)
+    return f"{m['orig']}.{m['ext'].lower()}" if m else p.name
+
+
+def split_of(member_path: str) -> str:
+    parts = [s.lower() for s in PurePosixPath(member_path).parts[:-1]]
+    return next((s for s in parts if s in SPLITS), "")
+
+
+def is_stock(name: str) -> bool:
+    return bool(STOCK.search(name))
+
+
+def safe_id(name: str) -> str:
+    stem = PurePosixPath(name).stem
+    s = re.sub(r"[^A-Za-z0-9_-]+", "_", stem).strip("_-")[:80]
+    return s or "image"
+
+
+def _skip(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    return any(p.startswith(".") or p == "__MACOSX" for p in parts)
+
+
+@contextmanager
+def open_source(src: Path, exts: set[str]) -> Iterator[list[Member]]:
+    """Image files in a zip (read in memory, never extracted) or a folder, in a stable order."""
+    if src.is_dir():
+        found = []
+        for f in sorted(src.rglob("*")):
+            rel = f.relative_to(src).as_posix()
+            if f.is_file() and not f.is_symlink() and f.suffix.lower() in exts and not _skip(rel):
+                found.append(Member(rel, f.stat().st_size, f.read_bytes))
+        yield found
+        return
+    with zipfile.ZipFile(src) as zf:
+        infos = [i for i in zf.infolist() if not i.is_dir()]
+        total = sum(i.file_size for i in infos)
+        if total > MAX_TOTAL_BYTES:
+            raise ValueError(f"{src.name} unpacks to {total / 1e9:.1f} GB; that is not a 115-image export")
+        found = []
+        for i in sorted(infos, key=lambda i: i.filename):
+            name = i.filename.replace("\\", "/")
+            if PurePosixPath(name).suffix.lower() in exts and not _skip(name):
+                found.append(Member(name, i.file_size, lambda i=i: zf.read(i)))
+        yield found
+
+
+def decode_check(data: bytes) -> None:
+    """Raise if the bytes aren't a readable image of sane size."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", Image.DecompressionBombWarning)
+        with Image.open(io.BytesIO(data)) as im:
+            if im.width * im.height > MAX_PIXELS:
+                raise ValueError(f"{im.width}x{im.height} is too large")
+            im.verify()
+        with Image.open(io.BytesIO(data)) as im:
+            im.load()
+
+
+def read_exclude_list(path: Path | None) -> set[str]:
+    if path is None:
+        return set()
+    names = set()
+    for line in path.read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            names.add(line.lower())
+    return names
+
+
+def import_all(items: list[Member], out: Path, exclude: set[str], max_side: int, quality: int,
+               rows: list[dict[str, str]]) -> None:
+    """Write the kept images to out/ and append one manifest row per file to rows."""
+    seen: dict[str, str] = {}   # original name (lower case) -> dev_id
+    used_ids: set[str] = set()
+    # Original images before augmented copies: train, then valid, then test, then anything else.
+    order = {s: i for i, s in enumerate(SPLITS)}
+    for m in sorted(items, key=lambda m: (order.get(split_of(m.path), len(SPLITS)), m.path)):
+        orig = original_name(m.path)
+        row = {"dev_id": "", "source_file": m.path, "original_name": orig, "split": split_of(m.path),
+               "status": "", "sha256": ""}
+        rows.append(row)
+        if is_stock(orig) or is_stock(m.path):
+            row["status"] = "dropped_stock"
+            continue
+        if orig.lower() in exclude:
+            row["status"] = "dropped_excluded"
+            continue
+        if orig.lower() in seen:
+            row["status"], row["dev_id"] = "dropped_duplicate", seen[orig.lower()]
+            continue
+        if m.size > MAX_MEMBER_BYTES:
+            row["status"] = "dropped_unreadable"
+            continue
+        try:
+            data = m.read()
+            decode_check(data)
+        except Exception:  # noqa: BLE001 -- any decoder failure means we skip the file
+            row["status"] = "dropped_unreadable"
+            continue
+        row["sha256"] = hashlib.sha256(data).hexdigest()
+        base = dev_id = safe_id(orig)
+        k = 2
+        while dev_id.lower() in used_ids:
+            dev_id, k = f"{base}-{k}", k + 1
+        dst = out / f"{dev_id}.jpg"
+        strip_and_resize(io.BytesIO(data), dst, max_side, quality)
+        if has_metadata(dst):
+            dst.unlink()
+            row["status"] = "dropped_metadata"
+            continue
+        used_ids.add(dev_id.lower())
+        seen[orig.lower()] = dev_id
+        row["status"], row["dev_id"] = "kept", dev_id
+
+
+def provenance_text(args: argparse.Namespace, src: Path, kept: int, counts: dict[str, int]) -> str:
+    dropped = "\n".join(f"  {k}: {v}" for k, v in sorted(counts.items()) if k != "kept")
+    return f"""External development images: {args.name}
+Source:      {args.url}
+Licence:     {args.license}
+Credit:      {args.credit}
+Imported:    {dt.date.today().isoformat()} from {src.name}
+Kept:        {kept} image(s)
+Not used:
+{dropped or "  none"}
+
+Rules (CLAUDE.md section 6.6):
+- Used ONLY to develop and QA rim detection and segmentation.
+- Never used for labelling, training or evaluation; the set's class labels are not kept.
+- Never committed or redistributed (data/dev_external/ is gitignored).
+- Files named as commercial stock photos (iStock, Getty, ...) were dropped: the uploader can't
+  relicense them, so the CC BY licence can't be relied on for them.
+- Metadata (EXIF incl. GPS, XMP, ICC) was stripped and images resized to the ingest size.
+See MANIFEST.csv for every file and what happened to it.
+"""
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("source", help="the export: a .zip, or the folder it unpacked to")
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG))
+    ap.add_argument("--name", default=DEFAULT_NAME, help=f"subfolder of data/dev_external (default {DEFAULT_NAME})")
+    ap.add_argument("--url", default=DEFAULT_URL)
+    ap.add_argument("--license", default=DEFAULT_LICENSE)
+    ap.add_argument("--credit", default=DEFAULT_CREDIT)
+    ap.add_argument("--exclude-list", type=Path, help="file of original file names to drop, one per line")
+    ap.add_argument("--replace", action="store_true", help="delete data/dev_external/<name>/ first")
+    args = ap.parse_args(argv)
+
+    cfg = load_config(args.config)
+    src = Path(args.source).expanduser().resolve()
+    if not src.exists():
+        print(f"ERROR: {src} doesn't exist.", file=sys.stderr)
+        return 1
+    if not src.is_dir() and not zipfile.is_zipfile(src):
+        print(f"ERROR: {src} is neither a folder nor a zip file.", file=sys.stderr)
+        return 1
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.name):
+        print(f"ERROR: --name must be letters, digits, '-' or '_', got {args.name!r}", file=sys.stderr)
+        return 1
+    root = cfg_path(cfg, "dev_external").resolve()
+    out = root / args.name
+    if src == out or out in src.parents:
+        print(f"ERROR: the source is inside {out}; download it somewhere else first.", file=sys.stderr)
+        return 1
+    if out.exists() and any(out.iterdir()):
+        if not args.replace:
+            print(f"ERROR: {out} already has files. Pass --replace (ARGS=--replace) to import again.",
+                  file=sys.stderr)
+            return 1
+        shutil.rmtree(out)
+    try:
+        exclude = read_exclude_list(args.exclude_list)
+    except OSError as e:
+        print(f"ERROR: can't read the exclude list: {e}", file=sys.stderr)
+        return 1
+
+    exts = {e.lower() for e in cfg["ingest"]["extensions"]}
+    max_side, quality = int(cfg["ingest"]["max_side"]), int(cfg["ingest"]["jpeg_quality"])
+    rows: list[dict[str, str]] = []
+    try:
+        with open_source(src, exts) as items:
+            n_files = len(items)
+            out.mkdir(parents=True, exist_ok=True)
+            import_all(items, out, exclude, max_side, quality, rows)
+    except (zipfile.BadZipFile, ValueError, OSError) as e:
+        print(f"ERROR: can't read {src.name}: {e}", file=sys.stderr)
+        return 1
+    excluded_hit = {r["original_name"].lower() for r in rows if r["status"] == "dropped_excluded"}
+
+    manifest = pd.DataFrame(rows, columns=MANIFEST_COLUMNS)
+    _atomic_write_csv(manifest, out / "MANIFEST.csv")
+    counts = manifest["status"].value_counts().to_dict()
+    kept = int(counts.get("kept", 0))
+    (out / "PROVENANCE.txt").write_text(provenance_text(args, src, kept, counts))
+
+    print(f"Imported {kept} image(s) into {out} from {n_files} file(s) in {src.name}.")
+    for status in ("dropped_stock", "dropped_excluded", "dropped_duplicate", "dropped_unreadable", "dropped_metadata"):
+        if counts.get(status):
+            print(f"  {status.replace('_', ' ')}: {counts[status]}")
+    missing = sorted(exclude - excluded_hit)
+    if missing:
+        print(f"WARNING: {len(missing)} name(s) in the exclude list matched nothing: {', '.join(missing[:5])}")
+    if not kept:
+        print("ERROR: nothing was imported.", file=sys.stderr)
+        return 1
+    print("Next: make qa ARGS=--dev   and   make features ARGS=--dev   (output in results/qa/dev/, gitignored)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

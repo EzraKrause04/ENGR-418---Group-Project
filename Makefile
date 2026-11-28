@@ -6,6 +6,7 @@
 #   make ingest                     data/raw_full -> data/raw (EXIF stripped, 1024 px)
 #   make label                      open the blind labelling tool (Gradio)
 #   make qa                         contact sheets of every cup circle and crop (ARGS=--dev: dev set)
+#   make devset SRC=export.zip      import the licensed dev set into data/dev_external (no stock photos)
 #   make circles                    check each circle by eye: accept it or click a fix
 #   make features                   segment milk vs crema, handcrafted features -> features/features.csv
 #   make gonogo                     go/no-go check (section 16): box plots, LOSO accuracy, score spread
@@ -50,10 +51,10 @@ BLOCKS  ?= 2
 ARGS    ?=
 
 .PHONY: help setup venv-check schedule ingest label circles qa features embed weights \
-        agree gonogo train leakcheck final figures readme repro demo test env all clean
+        devset agree gonogo train leakcheck final figures readme repro demo test env all clean
 
 help:
-	@sed -n '2,22p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '2,20p' Makefile | sed 's/^# \{0,1\}//'
 
 # --- environment ------------------------------------------------------------
 
@@ -97,6 +98,10 @@ agree: venv-check
 	$(PYTHON) scripts/agreement.py --config $(CONFIG)
 
 # --- image pipeline and modelling ------------------------------------------
+
+devset: venv-check
+	@test -n "$(SRC)" || { echo "usage: make devset SRC=path/to/export.zip [ARGS=--replace]"; exit 1; }
+	$(PYTHON) scripts/import_dev.py --config $(CONFIG) "$(SRC)" $(ARGS)
 
 qa: venv-check
 	$(PYTHON) scripts/qa_sheets.py --config $(CONFIG) $(ARGS)
