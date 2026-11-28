@@ -71,7 +71,7 @@ The Makefile always calls `.venv/bin/python` directly, so you never need to acti
 | Everything | `make all` | `test env qa features embed agree gonogo train leakcheck final figures readme`. Steps without enough data yet are skipped with a message. It stops at the first failure, on purpose including a leakage-check CHECK |
 | Before submitting | `make repro` | Clones the committed HEAD into a temporary folder, runs `make setup` and `make all` there (recomputing the embeddings), and checks that every table and figure is regenerated and that each table matches this checkout. It fails if the cup log, circles or labels aren't committed. `make repro REPRO=--keep` keeps the clone |
 
-The full pouring and photo protocol is in [docs/protocol.md](docs/protocol.md). The scoring rubric is in [docs/rubric.md](docs/rubric.md), and the feedback tips are in [src/latte/tips.yaml](src/latte/tips.yaml). Interactive apps (`make label`, `make circles`, `make demo`) keep running until Ctrl-C, so start them from a normal terminal.
+New to the repo? Start with [docs/rater-b-guide.md](docs/rater-b-guide.md). The full pouring and photo protocol is in [docs/protocol.md](docs/protocol.md). The scoring rubric is in [docs/rubric.md](docs/rubric.md), and the feedback tips are in [src/latte/tips.yaml](src/latte/tips.yaml). Interactive apps (`make label`, `make circles`, `make demo`) keep running until Ctrl-C, so start them from a normal terminal.
 
 ## Repository layout
 

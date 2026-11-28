@@ -88,7 +88,7 @@ ingest: venv-check
 	$(PYTHON) scripts/ingest.py --config $(CONFIG)
 
 label: venv-check
-	$(PYTHON) app/label.py --config $(CONFIG)
+	$(PYTHON) app/label.py --config $(CONFIG) $(ARGS)
 
 circles: venv-check
 	$(PYTHON) app/annotate_circle.py --config $(CONFIG) $(ARGS)

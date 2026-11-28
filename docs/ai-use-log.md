@@ -382,3 +382,12 @@ anything it can't know (especially "Changed by hand").
   - `make test` passes.
 - **For the team:** commit `data/raw`, `data/cup_log.csv`, `data/circles.csv` and `labels/`, then run `make repro` once before submitting.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-11-28: Teammate guide
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** a step-by-step guide for Rater B / Pourer B covering setup, data rules, pouring sessions, labelling, git etiquette for the shared CSVs, and training. `make label` now passes `ARGS`, so `make label ARGS="--rater B"` works.
+- **Key prompts (summary):** the student asked for a write-up for the teammate, and asked whether the teammate could scrape the internet or download coffee images for training. Claude Code explained that the brief forbids scraping (section 2). Downloads are allowed only from the licensed Roboflow set, and only to develop rim detection and segmentation, never for training (section 6.6). Both rules are in the guide.
+- **Files created or changed:** `docs/rater-b-guide.md`, `README.md` (link), `Makefile` (`label` takes `ARGS`).
+- **Verification:** every command in the guide was checked against the Makefile and the scripts' options.
+- **Changed by hand afterwards:** _(student to fill in)_
