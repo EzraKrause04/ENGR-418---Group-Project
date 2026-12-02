@@ -404,3 +404,12 @@ anything it can't know (especially "Changed by hand").
 - **Files created or changed:** `scripts/import_dev.py`, `tests/test_import_dev.py`, `Makefile` (`devset`; `make help` now shows only the command list), `src/latte/io.py` (`strip_and_resize` also takes an in-memory file).
 - **Verification:** tests on a fake Roboflow-style export: stock and duplicate files dropped, GPS EXIF removed, a corrupt file and a `..` path skipped, the exclude list, refusing to overwrite without `--replace`, a folder instead of a zip, and `make qa ARGS=--dev` on the result. Nothing has been downloaded yet.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-02: Roboflow set downloaded and checked
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** download the Roboflow "latte-art-hearts" export (v1, Folder Structure, 4.3 MB) and import it with `make devset`. The student signed in to Roboflow, accepted its terms and clicked the download; Claude Code ran the import and checked every image.
+- **Key prompts (summary):** "lets download the roboflow one, we don't need milk condition that's redundent, we just need to train if the latte art heart is "good"". Claude Code pointed out that this changes the brief (section 6.6 says the set is never used for training) and recommended checking with Dr. Bai, relabelling with the team's rubric, and testing on the team's own cups. No training has been done yet.
+- **Findings:** of 115 images, 31 are named as iStock photos and were dropped. A visual check of the other 84 found 12 more that aren't usable photos (Dreamstime, Alamy and iStock watermarks, paintings, an illustration, text overlays); they are listed in `configs/dev_exclude.txt`. 72 remain. The export was stretched to 640 × 640, and most photos are taken at an angle, so the rim detector is low-confidence on 61 of the 72.
+- **Files created or changed:** `configs/dev_exclude.txt`. The images themselves stay in `data/dev_external/` (gitignored).
+- **Changed by hand afterwards:** _(student to fill in)_

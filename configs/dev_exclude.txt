@@ -1,0 +1,15 @@
+# Images from the Roboflow latte-art-hearts export dropped after a visual check (watermarks, paintings,
+# illustrations, text overlays). Used by: make devset SRC=... ARGS="--replace --exclude-list configs/dev_exclude.txt"
+
+a5edca9d-294b-4ea1-879e-addac87b1f5f.jpg  # painting (Fine Art America watermark)
+a5505a44-b783-4d65-909e-266ed0c563ec.jpg  # text overlay ('Heart')
+bcb78d28-daf9-4329-960d-b2f4a0f271a7.jpg  # iStock watermark
+d21959e2-5e20-4ab3-9e1d-458af2b29be7.jpg  # iStock watermark
+74b0431b-5bbe-49f1-bace-2b20b8231ea1.jpg  # painting (Fine Art America watermark)
+cf5c7a8b-f893-4a78-b344-caaf1a6f9f88.jpg  # Alamy watermark
+2016ce7b-e41b-44c2-bf72-169f5e909547.jpg  # text overlay ('Striped Heart')
+4b0400fd-f6b6-4cf4-968d-f9613928e996.png  # rendered illustration
+524f1208-b6eb-44fd-bc06-259fae3d3ceb.jpg  # photographer watermark
+f8ccbe56-af21-46ab-848b-2623ec6d09cc.jpg  # painting, signed
+d89f7749-b668-4293-93ab-97339d1dd112.jpg  # Dreamstime watermark
+25e4c23f-ccae-48ad-892e-351d211731e0.jpg  # Dreamstime watermark
