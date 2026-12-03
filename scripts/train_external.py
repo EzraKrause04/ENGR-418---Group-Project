@@ -376,7 +376,9 @@ def own_scores(cfg: dict[str, Any], ids: list[str]) -> tuple[pd.DataFrame, Path]
         s = pd.concat([s, add], ignore_index=True)
         _atomic_write_csv(s, path)
     s = s[s["dev_id"].isin(ids)].copy()
-    for c in ("score_A", "score_B"):
+    for c in ("score_A", "score_B", "score_claude"):
+        if c not in s.columns:
+            continue
         v = s[c].astype(str).str.strip()
         num = pd.to_numeric(v.mask(v == ""), errors="coerce")  # "8.0" from a spreadsheet is fine
         bad = v[(v != "") & ~(num.notna() & (num == num.round()) & num.between(1, 10))]
@@ -431,7 +433,8 @@ def clear_own_outputs(cfg: dict[str, Any]) -> None:
     """Remove earlier own-test results so stale numbers never sit next to a 'nothing to test' message."""
     tables = cfg_path(cfg, "tables_dir")
     gone = [q for q in (tables / "X1_owntest.csv", tables / "X1_owntest_preds.csv",
-                        cfg_path(cfg, "figures_dir") / "X1_owntest.png", tables.parent / "external_owntest.json")
+                        cfg_path(cfg, "figures_dir") / "X1_owntest.png",
+                        cfg_path(cfg, "figures_dir") / "X1_owntest_claude.png", tables.parent / "external_owntest.json")
             if q.exists()]
     for q in gone:
         q.unlink()
@@ -439,8 +442,57 @@ def clear_own_outputs(cfg: dict[str, Any]) -> None:
         print(f"  Removed {len(gone)} earlier own-test output(s).")
 
 
+LABEL_SOURCES = (("team", "your scores (mean of score_A and score_B)"),
+                 ("claude", "Claude's scores (score_claude; an AI rater, not a team label)"))
+
+
+def evaluate(scores: np.ndarray, prob: np.ndarray, groups: np.ndarray, thr: int, ep: dict[str, Any],
+             seed: int) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Metric rows and a summary for one set of labels (1-10 scores; good = score >= thr)."""
+    y = (scores >= thr).astype(int)
+    n_good, n_bad, n = int(y.sum()), int(len(y) - y.sum()), len(y)
+    both = n_good > 0 and n_bad > 0
+    m = metrics(y, prob) if both else {"bal_acc": np.nan, "auc": np.nan}
+    ci = (group_bootstrap(y, prob, groups, int(ep["bootstrap_n"]), seed) if both
+          else {"bal_acc": (np.nan, np.nan), "auc": (np.nan, np.nan)})
+    rho = float(spearmanr(prob, scores).statistic) if len(np.unique(scores)) > 1 else np.nan
+    nan = np.nan
+    rows = [
+        {"metric": "balanced accuracy", "estimate": m["bal_acc"], "ci_low": ci["bal_acc"][0],
+         "ci_high": ci["bal_acc"][1], "n": n, "chance": 0.5},
+        {"metric": "ROC AUC", "estimate": m["auc"], "ci_low": ci["auc"][0], "ci_high": ci["auc"][1], "n": n,
+         "chance": 0.5},
+        {"metric": "accuracy", "estimate": float(np.mean((prob >= 0.5).astype(int) == y)), "ci_low": nan,
+         "ci_high": nan, "n": n, "chance": max(n_good, n_bad) / n},
+        {"metric": "Spearman(P(good), score)", "estimate": rho, "ci_low": nan, "ci_high": nan, "n": n,
+         "chance": 0.0},
+    ]
+    info = {"n": n, "n_good": n_good, "n_not": n_bad, "n_groups": len(np.unique(groups)), "both": both,
+            "m": m, "ci": ci}
+    return rows, info
+
+
+def agreement_rows(a: pd.Series, b: pd.Series, thr: int, labels: str, what: str) -> list[dict[str, Any]]:
+    """Spearman and same good / not-good call between two score columns, on photos that have both."""
+    d = pd.DataFrame({"a": a, "b": b}).dropna()
+    if len(d) < 2:
+        return []
+    rho = (float(spearmanr(d["a"], d["b"]).statistic) if d["a"].nunique() > 1 and d["b"].nunique() > 1
+           else np.nan)
+    same = float(((d["a"] >= thr) == (d["b"] >= thr)).mean())
+    return [{"labels": labels, "metric": f"{what}: Spearman", "estimate": rho, "ci_low": np.nan,
+             "ci_high": np.nan, "n": len(d), "chance": 0.0},
+            {"labels": labels, "metric": f"{what}: same good / not-good call", "estimate": same,
+             "ci_low": np.nan, "ci_high": np.nan, "n": len(d), "chance": np.nan}]
+
+
 def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
-    """Score the trained classifier on data/own_test against labels/own_test_scores.csv."""
+    """Score the trained classifier on data/own_test against labels/own_test_scores.csv.
+
+    The team's scores (mean of score_A and score_B) are the labels that count.
+    An optional score_claude column (an AI rater) is reported separately, never
+    mixed into the team's labels.
+    """
     ep, seed = ext_params(cfg), int(cfg["seed"])
     folder = cfg_path(cfg, "own_test")
     photos = sorted(folder.glob("own_*.jpg")) if folder.exists() else []
@@ -457,82 +509,82 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
     if sheets:
         print(f"Own test: {len(sheets)} score sheet(s) in {sheets[0].parent} show each photo that still needs a "
               "score, with its id, in the order of the scores file.")
-    s["mean_score"] = s[["score_A", "score_B"]].mean(axis=1)
-    lab = s[s["mean_score"].notna()].reset_index(drop=True)
-    if lab.empty:
+    s["team"] = s[["score_A", "score_B"]].mean(axis=1)
+    s["claude"] = s["score_claude"] if "score_claude" in s.columns else np.nan
+    scored = s[s[["team", "claude"]].notna().any(axis=1)].reset_index(drop=True)
+    if scored.empty:
         print(f"Own test: {len(s)} photo(s), none scored yet. Fill in score_A (and score_B) in {scores_p}, "
               "then run make test-ext.")
         clear_own_outputs(cfg)
         return 0
-    lab["path"] = [folder / f"{d}.jpg" for d in lab["dev_id"]]
-    X, used = embeddings(lab, folder, cfg)
+    scored["path"] = [folder / f"{d}.jpg" for d in scored["dev_id"]]
+    X, used = embeddings(scored, folder, cfg)
     rotations = [int(r) for r in embed_params(cfg)["rotations"]]
     if used != bundle["embed_model"] or rotations != bundle["rotations"]:
         print(f"ERROR: the model was trained on {bundle['embed_model']} embeddings (rotations {bundle['rotations']}) "
               f"but these are {used} (rotations {rotations}). Run make train-ext again.", file=sys.stderr)
         return 1
     thr = int(bundle["good_threshold"])
-    y = (lab["mean_score"] >= thr).astype(int).to_numpy()
     prob = bundle["pipeline"].predict_proba(X)[:, 1]
-    n_good, n_bad = int(y.sum()), int(len(y) - y.sum())
-    both_classes = n_good > 0 and n_bad > 0
-    m = metrics(y, prob) if both_classes else {"bal_acc": np.nan, "auc": np.nan}
     # Several shots of one cup are near-duplicates: the CI resamples cups (groups), not shots.
-    groups = duplicate_groups(X, float(ep["dup_cosine"]))
-    n_groups = len(np.unique(groups))
-    ci = (group_bootstrap(y, prob, groups, int(ep["bootstrap_n"]), seed) if both_classes
-          else {"bal_acc": (np.nan, np.nan), "auc": (np.nan, np.nan)})
-    acc = float(np.mean((prob >= 0.5).astype(int) == y))
-    rho = float(spearmanr(prob, lab["mean_score"]).statistic) if lab["mean_score"].nunique() > 1 else np.nan
+    groups = duplicate_groups(X, float(ep["dup_cosine"]))  # over every scored photo, for the preds file only
 
-    two = lab.dropna(subset=["score_A", "score_B"])
-    nan = np.nan
-    rows = [
-        {"metric": "balanced accuracy", "estimate": m["bal_acc"], "ci_low": ci["bal_acc"][0],
-         "ci_high": ci["bal_acc"][1], "n": len(lab), "chance": 0.5},
-        {"metric": "ROC AUC", "estimate": m["auc"], "ci_low": ci["auc"][0], "ci_high": ci["auc"][1],
-         "n": len(lab), "chance": 0.5},
-        {"metric": "accuracy", "estimate": acc, "ci_low": nan, "ci_high": nan, "n": len(lab),
-         "chance": max(n_good, n_bad) / len(lab)},
-        {"metric": "Spearman(P(good), mean score)", "estimate": rho, "ci_low": nan, "ci_high": nan,
-         "n": len(lab), "chance": 0.0},
-    ]
-    if len(two) >= 2:
-        ga, gb = (two["score_A"] >= thr).astype(int), (two["score_B"] >= thr).astype(int)
-        rows += [
-            {"metric": "raters: Spearman(score_A, score_B)",
-             "estimate": float(spearmanr(two["score_A"], two["score_B"]).statistic)
-             if two["score_A"].nunique() > 1 and two["score_B"].nunique() > 1 else nan,
-             "ci_low": nan, "ci_high": nan, "n": len(two), "chance": 0.0},
-            {"metric": "raters: same good / not-good call", "estimate": float((ga == gb).mean()),
-             "ci_low": nan, "ci_high": nan, "n": len(two), "chance": nan},
-        ]
-    table = pd.DataFrame(rows)
-    tables = cfg_path(cfg, "tables_dir")
+    rows: list[dict[str, Any]] = []
+    infos: dict[str, dict[str, Any]] = {}
+    for src, _ in LABEL_SOURCES:
+        mask = scored[src].notna().to_numpy()
+        if mask.any():
+            # Grouped on this source's photos only, so one rater's extra photos can't change another's CI.
+            g = duplicate_groups(X[mask], float(ep["dup_cosine"]))
+            r, infos[src] = evaluate(scored[src].to_numpy()[mask], prob[mask], g, thr, ep, seed)
+            rows += [{"labels": src, **x} for x in r]
+    rows += agreement_rows(scored["score_A"], scored["score_B"], thr, "team", "score_A vs score_B")
+    rows += agreement_rows(scored["team"], scored["claude"], thr, "team vs claude", "team mean vs Claude")
+    table = pd.DataFrame(rows, columns=["labels", "metric", "estimate", "ci_low", "ci_high", "n", "chance"])
+    tables, figs = cfg_path(cfg, "tables_dir"), cfg_path(cfg, "figures_dir")
     _atomic_write_csv(table.round(4), tables / "X1_owntest.csv")
-    preds = lab[["dev_id", "score_A", "score_B", "mean_score"]].assign(
-        group=groups, good=y, p_good=prob.round(4), pred=(prob >= 0.5).astype(int))
+    pred = (prob >= 0.5).astype(int)
+    keep = ["dev_id", "score_A", "score_B"] + (["score_claude"] if "score_claude" in scored.columns else [])
+    preds = scored[keep].assign(team_score=scored["team"], group=groups, p_good=prob.round(4), pred=pred,
+                                good_team=(scored["team"] >= thr).astype("Int64").where(scored["team"].notna()),
+                                good_claude=(scored["claude"] >= thr).astype("Int64").where(scored["claude"].notna()))
     _atomic_write_csv(preds, tables / "X1_owntest_preds.csv")
     record = {"created": dt.datetime.now().isoformat(timespec="seconds"), "model_trained": bundle.get("created"),
-              "n_photos": len(s), "n_scored": len(lab), "n_groups": n_groups, "n_two_raters": len(two),
-              "n_good": n_good,
-              "n_not": n_bad, "good_threshold": thr, "embed_model": used,
-              "metrics": table.set_index("metric").to_dict(orient="index")}
+              "n_photos": len(s), "good_threshold": thr, "embed_model": used,
+              "labels": {k: {kk: v[kk] for kk in ("n", "n_good", "n_not", "n_groups")} for k, v in infos.items()},
+              "metrics": {f"{r['labels']}: {r['metric']}": {k: r[k] for k in ("estimate", "ci_low", "ci_high", "n",
+                                                                             "chance")} for r in rows}}
     out_json = tables.parent / "external_owntest.json"
     out_json.write_text(json.dumps(_json_safe(record), indent=2, allow_nan=False) + "\n")
-    figure(preds.rename(columns={"mean_score": "score"}), cfg_path(cfg, "figures_dir") / "X1_owntest.png", thr,
-           "Your score (1-10; mean of raters)")
+    for src, name, xlabel in (("team", "X1_owntest.png", "Your score (1-10; mean of raters)"),
+                              ("claude", "X1_owntest_claude.png", "Claude's score (1-10; AI rater)")):
+        path = figs / name
+        mask = scored[src].notna()
+        if mask.any():
+            figure(pd.DataFrame({"score": scored.loc[mask, src], "good": (scored.loc[mask, src] >= thr).astype(int),
+                                 "p_good": prob[mask.to_numpy()]}), path, thr, xlabel)
+        elif path.exists():
+            path.unlink()
 
-    print(f"Own test: {len(lab)} scored photo(s) ({n_good} good, {n_bad} not; {len(s) - len(lab)} not scored yet), "
-          f"{n_groups} distinct cup(s) after merging near-identical shots.")
-    if both_classes:
-        print(f"  balanced accuracy {m['bal_acc']:.3f} (95% CI {ci['bal_acc'][0]:.3f}-{ci['bal_acc'][1]:.3f}), "
-              f"ROC AUC {m['auc']:.3f} (95% CI {ci['auc'][0]:.3f}-{ci['auc'][1]:.3f}); chance 0.5.")
-    else:
-        print("  balanced accuracy and AUC need both good and not-good photos: pour some bad hearts too.")
-    if n_groups < 20:
-        print(f"  NOTE: with {n_groups} distinct cups the CIs are wide; 20 or more is better.")
-    print(f"  Wrote {tables / 'X1_owntest.csv'}, X1_owntest_preds.csv, figures/X1_owntest.png and {out_json.name}.")
+    n_team = int(scored["team"].notna().sum())
+    print(f"Own test: {len(s)} photo(s); {n_team} scored by the team, {len(s) - n_team} not yet.")
+    for src, desc in LABEL_SOURCES:
+        if src not in infos:
+            continue
+        inf = infos[src]
+        print(f"  Against {desc}: {inf['n']} photo(s), {inf['n_groups']} distinct cup(s); "
+              f"{inf['n_good']} good, {inf['n_not']} not.")
+        if inf["both"]:
+            m, ci = inf["m"], inf["ci"]
+            print(f"    balanced accuracy {m['bal_acc']:.3f} (95% CI {ci['bal_acc'][0]:.3f}-{ci['bal_acc'][1]:.3f}), "
+                  f"ROC AUC {m['auc']:.3f} (95% CI {ci['auc'][0]:.3f}-{ci['auc'][1]:.3f}); chance 0.5.")
+        else:
+            print("    balanced accuracy and AUC need both good and not-good photos.")
+        if inf["n_groups"] < 20:
+            print(f"    NOTE: with {inf['n_groups']} distinct cups the CIs are wide; 20 or more is better.")
+    if "team" not in infos:
+        print("  The team hasn't scored yet: only Claude's (AI) scores were used. Fill in score_A / score_B.")
+    print(f"  Wrote {tables / 'X1_owntest.csv'}, X1_owntest_preds.csv, the figure(s) and {out_json.name}.")
     return 0
 
 

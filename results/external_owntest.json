@@ -1,0 +1,45 @@
+{
+  "created": "2026-12-02T19:51:36",
+  "model_trained": null,
+  "n_photos": 51,
+  "good_threshold": 6,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "labels": {
+    "claude": {
+      "n": 51,
+      "n_good": 32,
+      "n_not": 19,
+      "n_groups": 32
+    }
+  },
+  "metrics": {
+    "claude: balanced accuracy": {
+      "estimate": 0.7064144736842105,
+      "ci_low": 0.5292351147776184,
+      "ci_high": 0.8982700216450217,
+      "n": 51,
+      "chance": 0.5
+    },
+    "claude: ROC AUC": {
+      "estimate": 0.7302631578947368,
+      "ci_low": 0.49444444444444446,
+      "ci_high": 0.9327215608465607,
+      "n": 51,
+      "chance": 0.5
+    },
+    "claude: accuracy": {
+      "estimate": 0.7254901960784313,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.6274509803921569
+    },
+    "claude: Spearman(P(good), score)": {
+      "estimate": 0.4392825496484463,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    }
+  }
+}

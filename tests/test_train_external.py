@@ -189,13 +189,16 @@ def test_own_test_flow(project, cfg, tmp_path):
     s.to_csv(scores_p, index=False, encoding="utf-8-sig")
     r = run_script("scripts/train_external.py", project, "--test-only")
     assert r.returncode == 0, r.stderr
-    assert "5 scored photo(s) (3 good, 2 not; 1 not scored yet)" in r.stdout and "distinct cup" in r.stdout
-    t = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest.csv").set_index("metric")
-    assert t.at["balanced accuracy", "n"] == 5 and 0 <= t.at["ROC AUC", "estimate"] <= 1
-    assert t.at["raters: same good / not-good call", "n"] == 4       # photos with both scores
+    assert "5 scored by the team, 1 not yet" in r.stdout and "3 good, 2 not" in r.stdout
+    t = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest.csv")
+    team = t[t["labels"] == "team"].set_index("metric")
+    assert team.at["balanced accuracy", "n"] == 5 and 0 <= team.at["ROC AUC", "estimate"] <= 1
+    assert team.at["score_A vs score_B: same good / not-good call", "n"] == 4   # photos with both scores
+    assert "claude" not in set(t["labels"])
     p = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest_preds.csv")
-    assert p.set_index("dev_id").at[order[2], "good"] == 1            # mean (7 + 5) / 2 = 6 >= 6
-    assert json.loads((cfg_path(cfg, "tables_dir").parent / "external_owntest.json").read_text())["n_scored"] == 5
+    assert p.set_index("dev_id").at[order[2], "good_team"] == 1       # mean (7 + 5) / 2 = 6 >= 6
+    rec = json.loads((cfg_path(cfg, "tables_dir").parent / "external_owntest.json").read_text())
+    assert rec["labels"]["team"]["n"] == 5
     assert (cfg_path(cfg, "figures_dir") / "X1_owntest.png").exists()
     assert "notes" in pd.read_csv(scores_p).columns
     # Starting over removes the photos; the stale results go too.
@@ -235,3 +238,35 @@ def test_own_import_refuses_roboflow_files(project, tmp_path):
     write_photo(tmp_path / "x" / "heart02_jpg.rf.abc123.jpg", img)
     r = run_script("scripts/import_dev.py", project, "--own", str(tmp_path / "x"))
     assert r.returncode == 1 and "Roboflow" in r.stderr
+
+
+def test_own_test_reports_claude_scores_separately(project, cfg, tmp_path):
+    """An AI rater's column is reported on its own and never mixed into the team's labels."""
+    small_config(project)
+    fake_set(cfg)
+    assert run_script("scripts/train_external.py", project).returncode == 0
+    assert run_script("scripts/import_dev.py", project, "--own", str(own_photos(tmp_path))).returncode == 0
+    run_script("scripts/train_external.py", project, "--test-only")
+    scores_p = cfg_path(cfg, "own_test_scores")
+    s = pd.read_csv(scores_p, dtype=str, keep_default_na=False)
+    s["score_claude"] = ["8", "3", "7", "2", "9", "4"]
+    s.to_csv(scores_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 0, r.stderr
+    assert "The team hasn't scored yet: only Claude's (AI) scores were used" in r.stdout
+    t = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest.csv")
+    assert set(t["labels"]) == {"claude"}
+    assert (cfg_path(cfg, "figures_dir") / "X1_owntest_claude.png").exists()
+    assert not (cfg_path(cfg, "figures_dir") / "X1_owntest.png").exists()
+    # Once the team scores, both are reported, plus their agreement; the team's labels don't include Claude's.
+    s["score_A"] = ["8", "2", "8", "3", "9", "3"]
+    s.to_csv(scores_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    t = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest.csv")
+    assert {"team", "claude", "team vs claude"} <= set(t["labels"])
+    p = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest_preds.csv")
+    assert (p["team_score"] == pd.to_numeric(s["score_A"]).to_numpy()).all()
+    s["score_claude"] = ["8", "x", "7", "2", "9", "4"]
+    s.to_csv(scores_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 1 and "score_claude" in r.stderr

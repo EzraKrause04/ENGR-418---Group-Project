@@ -446,3 +446,15 @@ anything it can't know (especially "Changed by hand").
   - the help text for `--replace` was wrong.
 - **Files created or changed:** `scripts/import_dev.py`, `scripts/train_external.py`, `configs/default.yaml`, `Makefile`, `.gitignore`, `README.md`, `docs/rater-b-guide.md`, `CLAUDE.md`, `tests/test_train_external.py`, `tests/test_import_dev.py`.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-02: Claude Code scored the own test photos as a separate AI rater
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** the student asked Claude Code to score the 51 own test photos. Claude Code declined to fill in `score_A`, because that would present an AI's judgement as the student's, and the test asks whether the model agrees with a person. With the student's agreement it added a separate `score_claude` column instead.
+  - Rubric (any design, not just hearts): 9–10 near-perfect (symmetric, crisp, high contrast, centred, well-proportioned); 7–8 good with minor flaws; 5–6 recognisable with clear flaws; 3–4 poorly defined or misshapen; 1–2 almost no design. Repeated shots of one cup got the same score.
+  - Scored from the score sheets, with a short reason per photo (`labels/own_test_claude.csv`). Committed (d18aa16) before any model predictions were made.
+  - `make test-ext` now reports the team's labels and Claude's separately (`labels` column: `team`, `claude`, `team vs claude`), and never mixes them.
+- **Key prompts (summary):** "can you score them for me", then "Yes, separate column".
+- **Results against Claude's scores only (no team scores yet):** 51 photos from 32 distinct cups; 32 good and 19 not by Claude's scores. Balanced accuracy 0.706 (95% CI 0.529–0.898), ROC AUC 0.730 (0.494–0.933), accuracy 0.725 (majority class 0.627), Spearman 0.44. These measure agreement with an AI rater, not with the team.
+- **Files created or changed:** `labels/own_test_scores.csv` (`score_claude`), `labels/own_test_claude.csv`, `scripts/train_external.py`, `tests/test_train_external.py`, `README.md`, `CLAUDE.md`, `results/tables/X1_owntest*.csv`, `results/figures/X1_owntest_claude.png`, `results/external_owntest.json`.
+- **Changed by hand afterwards:** _(student to fill in)_
