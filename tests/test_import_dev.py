@@ -149,3 +149,9 @@ def test_scores_not_kept_by_default(project, cfg, tmp_path):
     z = fake_export(tmp_path / "export.zip")
     assert run_script("scripts/import_dev.py", project, str(z)).returncode == 0
     assert not (cfg_path(cfg, "dev_external") / "latte-art-hearts" / "SCORES.csv").exists()
+
+
+def test_own_mode_refuses_keep_scores(project, tmp_path):
+    z = fake_export(tmp_path / "export.zip")
+    r = run_script("scripts/import_dev.py", project, str(z), "--own", "--keep-scores")
+    assert r.returncode == 1 and "own_test_scores" in r.stderr

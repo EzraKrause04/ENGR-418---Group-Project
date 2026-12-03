@@ -100,6 +100,18 @@ make demo               # http://127.0.0.1:7863
 - `models/latte_final.joblib` is gitignored, so the other person runs `make final` locally to use the demo.
 - After the data freeze (Dec 3): run `make all`, then `make repro`. That checks a clean clone reproduces everything, and takes about an hour.
 
-## 7. What Claude Code won't write
+## 7. Testing the Roboflow-trained model on our own photos
+
+We trained a good / not-good classifier on the Roboflow photos (`make train-ext`; "good" = their score of at least 6 of 10). To see whether it works on real cups, we test it on our own photos, which are never used for training:
+
+1. Photograph cups overhead at about 30 cm, no flash, whole cup in frame. Pour some bad hearts on purpose: the test needs both. JPEG, not HEIC.
+2. Run `make owntest SRC=<folder of photos>`. Each photo is renamed `own_<hash>` (no file names or capture times are kept) and its metadata is stripped. Running it again with new photos adds them; photos already imported are skipped.
+3. Run `make test-ext`. It adds a row for each photo to `labels/own_test_scores.csv` and makes score sheets in `results/qa/own/` that show each photo with its id, in the file's order.
+4. Each of us scores every photo from 1 to 10 in our own column (`score_A` for Rater A, `score_B` for you), **without looking at the other column**. A photo can be left blank until scored. Check photos for anything private (screens, faces) before committing: the repo is public.
+5. Run `make test-ext` again. Commit `data/own_test/`, `labels/own_test_scores.csv` and `results/`.
+
+`make test-ext` needs the trained model (`models/external_good.joblib`, not in git). If you don't have it, run `make train-ext` first, which needs the Roboflow images (see section 2).
+
+## 8. What Claude Code won't write
 
 The report text and every caption, README Key findings and Limitations, the video script, and the AI declarations are ours to write (brief, section 2).

@@ -132,3 +132,106 @@ def test_train_external_stops_when_duplicates_collapse_the_groups(project, cfg):
     fake_set(cfg)
     r = run_script("scripts/train_external.py", project)
     assert r.returncode == 1 and "near-duplicates" in r.stderr
+
+
+def own_photos(tmp_path: Path, n: int = 6) -> Path:
+    src = tmp_path / "phone"
+    for i in range(n):
+        img, _ = cup_photo(seed=100 + i)
+        if i % 2 == 0:
+            img = np.clip(img.astype(int) + 40, 0, 255).astype(np.uint8)
+        write_photo(src / f"IMG_{i:04d}.jpg", img)
+    (src / "IMG_9999.HEIC").write_bytes(b"heic")
+    return src
+
+
+def test_own_test_flow(project, cfg, tmp_path):
+    small_config(project)
+    fake_set(cfg)
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 1 and "make train-ext first" in r.stderr
+    r = run_script("scripts/train_external.py", project)
+    assert r.returncode == 0, r.stderr
+    assert "no photos in data/own_test" in r.stdout
+
+    r = run_script("scripts/import_dev.py", project, "--own", str(own_photos(tmp_path)))
+    assert r.returncode == 0, r.stderr
+    assert "HEIC" in r.stdout
+    own = cfg_path(cfg, "own_test")
+    ids = sorted(p.stem for p in own.glob("*.jpg"))
+    assert len(ids) == 6 and all(i.startswith("own_") for i in ids)
+    prov, man = (own / "PROVENANCE.txt").read_text(), (own / "MANIFEST.csv").read_text()
+    assert "Own test photos" in prov and "phone" not in prov and "IMG_" not in prov + man  # nothing identifying
+    # Re-importing the same folder adds nothing and keeps the ids; a new photo is added.
+    r = run_script("scripts/import_dev.py", project, "--own", str(own_photos(tmp_path)))
+    assert r.returncode == 0 and "already imported: 6" in r.stdout
+    assert sorted(p.stem for p in own.glob("*.jpg")) == ids
+
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 0 and "none scored yet" in r.stdout
+    assert len(list((cfg_path(cfg, "qa_dir") / "own").glob("score_sheet_*.jpg"))) == 1
+    scores_p = cfg_path(cfg, "own_test_scores")
+    s = pd.read_csv(scores_p, dtype=str, keep_default_na=False)
+    assert list(s.columns) == ["dev_id", "score_A", "score_B"] and len(s) == 6
+
+    truth = {}  # dev_id -> was the photo brightened (a "good" one in own_photos)?
+    from PIL import Image
+    for d in s["dev_id"]:
+        with Image.open(own / f"{d}.jpg") as im:
+            truth[d] = float(np.asarray(im).mean())
+    order = sorted(truth, key=truth.get, reverse=True)    # brightest first
+    a_scores = dict(zip(order, ["8.0", "9", "7", "3", "2", ""]))   # spreadsheet-style "8.0"; last not scored
+    b_scores = dict(zip(order, ["7", "", "5", "4", "3", ""]))
+    s["score_A"] = s["dev_id"].map(a_scores)
+    s["score_B"] = s["dev_id"].map(b_scores)
+    s["notes"] = "kept"                                 # extra columns survive
+    s.loc[len(s)] = [""] * len(s.columns)               # a blank spreadsheet row
+    s.to_csv(scores_p, index=False, encoding="utf-8-sig")
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 0, r.stderr
+    assert "5 scored photo(s) (3 good, 2 not; 1 not scored yet)" in r.stdout and "distinct cup" in r.stdout
+    t = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest.csv").set_index("metric")
+    assert t.at["balanced accuracy", "n"] == 5 and 0 <= t.at["ROC AUC", "estimate"] <= 1
+    assert t.at["raters: same good / not-good call", "n"] == 4       # photos with both scores
+    p = pd.read_csv(cfg_path(cfg, "tables_dir") / "X1_owntest_preds.csv")
+    assert p.set_index("dev_id").at[order[2], "good"] == 1            # mean (7 + 5) / 2 = 6 >= 6
+    assert json.loads((cfg_path(cfg, "tables_dir").parent / "external_owntest.json").read_text())["n_scored"] == 5
+    assert (cfg_path(cfg, "figures_dir") / "X1_owntest.png").exists()
+    assert "notes" in pd.read_csv(scores_p).columns
+    # Starting over removes the photos; the stale results go too.
+    for q in own.glob("*.jpg"):
+        q.unlink()
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 0 and "Removed 4 earlier own-test output(s)" in r.stdout
+    assert not (cfg_path(cfg, "tables_dir") / "X1_owntest.csv").exists()
+
+
+def test_own_test_rejects_bad_scores(project, cfg, tmp_path):
+    small_config(project)
+    fake_set(cfg)
+    assert run_script("scripts/train_external.py", project).returncode == 0
+    assert run_script("scripts/import_dev.py", project, "--own", str(own_photos(tmp_path, 2))).returncode == 0
+    run_script("scripts/train_external.py", project, "--test-only")
+    scores_p = cfg_path(cfg, "own_test_scores")
+    s = pd.read_csv(scores_p, dtype=str, keep_default_na=False)
+    s["score_A"] = ["7.5", "3"]  # not a whole number
+    s.to_csv(scores_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 1 and "whole number from 1 to 10" in r.stderr
+
+
+def test_own_import_keeps_same_named_photos_from_two_phones(project, cfg, tmp_path):
+    src = tmp_path / "phones"
+    for who, seed in (("alice", 1), ("bob", 2)):
+        img, _ = cup_photo(seed=seed)
+        write_photo(src / who / "IMG_0001.jpg", img)
+    r = run_script("scripts/import_dev.py", project, "--own", str(src))
+    assert r.returncode == 0, r.stderr
+    assert len(list(cfg_path(cfg, "own_test").glob("own_*.jpg"))) == 2
+
+
+def test_own_import_refuses_roboflow_files(project, tmp_path):
+    img, _ = cup_photo()
+    write_photo(tmp_path / "x" / "heart02_jpg.rf.abc123.jpg", img)
+    r = run_script("scripts/import_dev.py", project, "--own", str(tmp_path / "x"))
+    assert r.returncode == 1 and "Roboflow" in r.stderr

@@ -429,3 +429,20 @@ anything it can't know (especially "Changed by hand").
   - one test didn't check that bootstrap groups stay together.
 - **Files created or changed:** `scripts/train_external.py`, `scripts/import_dev.py`, `configs/default.yaml`, `Makefile`, `README.md` (usage row, attribution), `CLAUDE.md` (section 17), `tests/test_train_external.py`, `tests/test_import_dev.py`, `results/tables/X1_external_*.csv`, `results/figures/X1_external.png`, `results/external_good.json`.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-02: Testing the classifier on the team's own photos
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** the students chose to use their own photos as a test set for the classifier trained on the Roboflow set; the photos are never used for training. Claude Code added:
+  - `make owntest SRC=<folder>` (`import_dev.py --own`). It strips metadata, renames each photo `own_<hash of its pixels>` (no file names, folders or capture times are kept), adds photos without wiping the folder, and refuses Roboflow files. The committed manifest lists only the ids.
+  - `make test-ext` (`train_external.py --test-only`). It keeps `labels/own_test_scores.csv` (1–10 per rater; good = mean of at least 6) and makes score sheets in `results/qa/own/`. It then scores the saved model: balanced accuracy, AUC with a bootstrap CI that treats near-identical shots of one cup as one, accuracy, Spearman and rater agreement. `make train-ext` runs this at the end.
+- **Key prompts (summary):** "could I add more photos of my own?", then "As a test set", then "just uploaded all my photos of coffee latte art into the 418 file". Claude Code imported the 51 photos from the course folder's `Photos/` and pointed out that 4 of them show a laptop calendar and that many are repeated shots of the same cup. The photos and scores aren't committed yet.
+- **Verification:** tests for both commands. An independent review (2 reviewers, 1 skeptic per finding) confirmed 6 problems, all fixed:
+  - scores were keyed by phone file name, so they could attach to a different photo after a re-import;
+  - photos with the same name from two phones were dropped as duplicates;
+  - the committed manifest held original file names and folders;
+  - spreadsheet edits ("8.0", blank rows, Excel encodings) broke the scores file;
+  - old results stayed in place when nothing was scored;
+  - the help text for `--replace` was wrong.
+- **Files created or changed:** `scripts/import_dev.py`, `scripts/train_external.py`, `configs/default.yaml`, `Makefile`, `.gitignore`, `README.md`, `docs/rater-b-guide.md`, `CLAUDE.md`, `tests/test_train_external.py`, `tests/test_import_dev.py`.
+- **Changed by hand afterwards:** _(student to fill in)_

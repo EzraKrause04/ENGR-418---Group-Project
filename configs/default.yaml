@@ -10,6 +10,8 @@ paths:
   raw_full: data/raw_full          # original phone photos (gitignored)
   raw: data/raw                    # ingested photos (committed)
   dev_external: data/dev_external  # licensed dev-only images (gitignored)
+  own_test: data/own_test          # the team's own test photos for make test-ext (committed)
+  own_test_scores: labels/own_test_scores.csv  # their 1-10 scores, one column per rater
   cup_log: data/cup_log.csv
   circles: data/circles.csv
   labels_dir: labels               # labels/rater_<X>.csv

@@ -3,6 +3,14 @@
     make devset SRC=~/Downloads/latte-art-hearts.zip
     make devset SRC=~/Downloads/latte-art-hearts          # a folder works too (Safari unzips downloads)
     make devset SRC=... ARGS="--replace --exclude-list dev_drop.txt"
+    make owntest SRC=~/Pictures/latte-test                 # add your own test photos -> data/own_test (committed)
+
+With --own (``make owntest``) the photos are the team's own test set: each is
+named own_<hash of its pixels> (so no file names, folders or capture times are
+kept, and re-importing the same photo never changes its id), stripped and
+resized as below, and added to data/own_test. Run it again with new photos to
+add them; ARGS=--replace starts over. The stock, duplicate-name and exclude
+rules below are for the external set only.
 
 The only set the brief allows is the Roboflow Universe "latte-art-hearts" set,
 originally only for developing rim detection and segmentation. The folder is
@@ -199,6 +207,54 @@ def import_all(items: list[Member], out: Path, exclude: set[str], max_side: int,
         row["status"], row["dev_id"] = "kept", dev_id
 
 
+def pixel_id(data: bytes) -> str:
+    """own_<10 hex>: a hash of the decoded pixels only, so it ignores metadata and file names."""
+    with Image.open(io.BytesIO(data)) as im:
+        arr = im.convert("RGB").tobytes()
+        size = f"{im.width}x{im.height}".encode()
+    return "own_" + hashlib.sha256(size + arr).hexdigest()[:10]
+
+
+def import_own(items: list[Member], out: Path, max_side: int, quality: int) -> list[dict[str, str]]:
+    """The team's own test photos: anonymous content-based ids, no name-based de-duplication.
+
+    Returns one row per file (dev_id, status, source); the source path is only
+    printed, never written to disk.
+    """
+    rows: list[dict[str, str]] = []
+    have = {f.stem for f in out.glob("own_*.jpg")}
+    seen: set[str] = set()
+    for m in sorted(items, key=lambda m: m.path):
+        row = {"dev_id": "", "status": "", "source": m.path}
+        rows.append(row)
+        if m.size > MAX_MEMBER_BYTES:
+            row["status"] = "dropped_unreadable"
+            continue
+        try:
+            data = m.read()
+            decode_check(data)
+            dev_id = pixel_id(data)
+        except Exception:  # noqa: BLE001 -- any decoder failure means we skip the file
+            row["status"] = "dropped_unreadable"
+            continue
+        row["dev_id"] = dev_id
+        if dev_id in seen:
+            row["status"] = "dropped_duplicate"
+            continue
+        seen.add(dev_id)
+        if dev_id in have:
+            row["status"] = "already_imported"
+            continue
+        dst = out / f"{dev_id}.jpg"
+        strip_and_resize(io.BytesIO(data), dst, max_side, quality)
+        if has_metadata(dst):
+            dst.unlink()
+            row["status"] = "dropped_metadata"
+            continue
+        row["status"] = "kept"
+    return rows
+
+
 def scores_table(manifest: pd.DataFrame) -> pd.DataFrame:
     """dev_id, score for kept images whose parent folder (the Roboflow class) is an integer."""
     rows = []
@@ -210,6 +266,19 @@ def scores_table(manifest: pd.DataFrame) -> pd.DataFrame:
 
 
 def provenance_text(args: argparse.Namespace, src: Path, kept: int, counts: dict[str, int]) -> str:
+    if args.own:
+        dropped = "\n".join(f"  {k}: {v}" for k, v in sorted(counts.items()) if k != "kept")
+        return f"""Own test photos (taken by the team)
+Last import: {dt.date.today().isoformat()}
+Photos:      {kept}
+Last import, not added:
+{dropped or "  none"}
+
+Used only as a test set for the classifier trained on the Roboflow set (make test-ext); never for
+training. Metadata (EXIF incl. GPS, XMP, ICC) was stripped and images resized like make ingest.
+Photos are named own_<hash of their pixels>, so no file names, folders or capture times are kept.
+Scores go in labels/own_test_scores.csv.
+"""
     use = ("- The set's 1-10 scores were kept in SCORES.csv, to train a good / not-good classifier\n"
            "  (make train-ext). They are a single unknown rater's scores, not the team's labels."
            if args.keep_scores else
@@ -243,7 +312,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--license", default=DEFAULT_LICENSE)
     ap.add_argument("--credit", default=DEFAULT_CREDIT)
     ap.add_argument("--exclude-list", type=Path, help="file of original file names to drop, one per line")
-    ap.add_argument("--replace", action="store_true", help="delete data/dev_external/<name>/ first")
+    ap.add_argument("--replace", action="store_true",
+                    help="delete the output folder first (data/dev_external/<name>, or data/own_test with --own; "
+                         "without --replace, --own adds photos)")
+    ap.add_argument("--own", action="store_true",
+                    help="the team's own test photos: add them to data/own_test (committed) with anonymous ids")
     ap.add_argument("--keep-scores", action="store_true",
                     help="write each kept image's class-folder score to SCORES.csv (for make train-ext)")
     args = ap.parse_args(argv)
@@ -259,17 +332,27 @@ def main(argv: list[str] | None = None) -> int:
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.name):
         print(f"ERROR: --name must be letters, digits, '-' or '_', got {args.name!r}", file=sys.stderr)
         return 1
-    root = cfg_path(cfg, "dev_external").resolve()
-    out = root / args.name
+    if args.own and args.keep_scores:
+        print("ERROR: --own photos are scored in labels/own_test_scores.csv, not by folder; drop --keep-scores.",
+              file=sys.stderr)
+        return 1
+    out = cfg_path(cfg, "own_test").resolve() if args.own else cfg_path(cfg, "dev_external").resolve() / args.name
     if src == out or out in src.parents:
         print(f"ERROR: the source is inside {out}; download it somewhere else first.", file=sys.stderr)
         return 1
+    if args.own:
+        return main_own(args, cfg, src, out)
     if out.exists() and any(out.iterdir()):
         if not args.replace:
             print(f"ERROR: {out} already has files. Pass --replace (ARGS=--replace) to import again.",
                   file=sys.stderr)
             return 1
         shutil.rmtree(out)
+    if src.is_dir():
+        heic = [f.name for f in src.rglob("*") if f.suffix.lower() in (".heic", ".heif")]
+        if heic:
+            print(f"WARNING: {len(heic)} HEIC photo(s) can't be read and are skipped ({', '.join(heic[:3])} ...). "
+                  "Set the iPhone to Settings > Camera > Formats > Most Compatible, or export them as JPEG.")
     try:
         exclude = read_exclude_list(args.exclude_list)
     except OSError as e:
@@ -312,6 +395,57 @@ def main(argv: list[str] | None = None) -> int:
         print("ERROR: nothing was imported.", file=sys.stderr)
         return 1
     print("Next: make qa ARGS=--dev   and   make features ARGS=--dev   (output in results/qa/dev/, gitignored)")
+    return 0
+
+
+def main_own(args: argparse.Namespace, cfg: dict, src: Path, out: Path) -> int:
+    """--own: add the team's test photos to data/own_test (or start over with --replace)."""
+    dev_root = cfg_path(cfg, "dev_external").resolve()
+    if src == dev_root or dev_root in src.parents:
+        print("ERROR: that is the external (Roboflow) set; --own is for photos the team took.", file=sys.stderr)
+        return 1
+    if args.exclude_list:
+        print("ERROR: --exclude-list isn't used with --own; just leave those photos out of the folder.",
+              file=sys.stderr)
+        return 1
+    if args.replace and out.exists():
+        shutil.rmtree(out)
+    if src.is_dir():
+        heic = [f.name for f in src.rglob("*") if f.suffix.lower() in (".heic", ".heif")]
+        if heic:
+            print(f"WARNING: {len(heic)} HEIC photo(s) can't be read and are skipped. Set the iPhone to "
+                  "Settings > Camera > Formats > Most Compatible, or export them as JPEG.")
+    exts = {e.lower() for e in cfg["ingest"]["extensions"]}
+    max_side, quality = int(cfg["ingest"]["max_side"]), int(cfg["ingest"]["jpeg_quality"])
+    try:
+        with open_source(src, exts) as items:
+            roboflow = [m.path for m in items if ROBOFLOW_NAME.match(PurePosixPath(m.path).stem)]
+            if roboflow:
+                print(f"ERROR: {len(roboflow)} file(s) look like a Roboflow export ({roboflow[0]}); "
+                      "--own is for photos the team took.", file=sys.stderr)
+                return 1
+            out.mkdir(parents=True, exist_ok=True)
+            rows = import_own(items, out, max_side, quality)
+    except (zipfile.BadZipFile, ValueError, OSError) as e:
+        print(f"ERROR: can't read {src.name}: {e}", file=sys.stderr)
+        return 1
+    counts = pd.Series([r["status"] for r in rows], dtype=str).value_counts().to_dict()
+    ids = sorted(f.stem for f in out.glob("own_*.jpg"))
+    # The committed manifest holds only the anonymous ids: no file names, folders or capture times.
+    _atomic_write_csv(pd.DataFrame({"dev_id": ids}), out / "MANIFEST.csv")
+    (out / "PROVENANCE.txt").write_text(provenance_text(args, src, len(ids), counts))
+    print(f"Added {counts.get('kept', 0)} photo(s) to {out}; it now holds {len(ids)}.")
+    for status in ("already_imported", "dropped_duplicate", "dropped_unreadable", "dropped_metadata"):
+        if counts.get(status):
+            print(f"  {status.replace('_', ' ')}: {counts[status]}")
+    for r in rows:
+        if r["status"] == "kept":
+            print(f"  {r['source']} -> {r['dev_id']}.jpg")
+    if not ids:
+        print("ERROR: nothing was imported.", file=sys.stderr)
+        return 1
+    print("Next: make test-ext (adds a row per photo to labels/own_test_scores.csv), score each photo 1-10, "
+          "then make test-ext again.")
     return 0
 
 

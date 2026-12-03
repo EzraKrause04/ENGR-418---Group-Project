@@ -5,6 +5,8 @@ data/raw_full/
 data/dev_external/
 # QA sheets made from those images (same licence restriction).
 results/qa/dev/
+# Embedding caches of the own test photos (regenerable).
+data/own_test/emb_*.npz
 
 # --- Environment -------------------------------------------------------------
 .venv/

@@ -34,6 +34,13 @@ Method:
 - **Final model:** fit on every image -> ``models/external_good.joblib``
   (gitignored).
 
+Own test photos (``make owntest SRC=<folder>``, then ``make test-ext``): the
+saved model scores the team's photos in data/own_test against their 1-10
+scores in labels/own_test_scores.csv (score_A, score_B; good = mean score of
+at least the same threshold). They are never used for training. Outputs
+X1_owntest.csv, X1_owntest_preds.csv, figures/X1_owntest.png and
+results/external_owntest.json. ``make train-ext`` also runs this at the end.
+
 Outputs: results/tables/X1_external_good.csv (metrics), X1_external_oof.csv
 (per image), results/figures/X1_external.png, results/external_good.json.
 The images are gitignored, so ``make repro`` can't rerun this; it isn't part of
@@ -288,10 +295,11 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
         final.fit(X, y, groups=groups)
     models_dir = cfg_path(cfg, "models_dir")
     models_dir.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"pipeline": final.best_estimator_, "embed_model": model_used,
-                 "rotations": [int(r) for r in embed_params(cfg)["rotations"]],
-                 "good_threshold": int(ep["good_threshold"]), "input": "whole photo"},
-                models_dir / "external_good.joblib")
+    bundle = {"pipeline": final.best_estimator_, "embed_model": model_used,
+              "rotations": [int(r) for r in embed_params(cfg)["rotations"]],
+              "good_threshold": int(ep["good_threshold"]), "input": "whole photo",
+              "created": dt.datetime.now().isoformat(timespec="seconds")}
+    joblib.dump(bundle, models_dir / "external_good.joblib")
 
     record = {
         "created": dt.datetime.now().isoformat(timespec="seconds"), "dataset": ep["name"],
@@ -322,6 +330,209 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
           f"(mean {np.mean(null) if len(null) else nan:.3f}); p = {p_value:.3g} (n = {len(null)}).")
     print(f"Wrote {tables / 'X1_external_good.csv'}, X1_external_oof.csv, figures/X1_external.png, "
           f"{out_json.name} and models/external_good.joblib.")
+    return own_test(cfg, bundle)
+
+
+# ---------------------------------------------------------------------------
+# Test on the team's own photos (make test-ext)
+# ---------------------------------------------------------------------------
+
+SCORE_COLS = ["dev_id", "score_A", "score_B"]
+
+
+def own_scores(cfg: dict[str, Any], ids: list[str]) -> tuple[pd.DataFrame, Path]:
+    """The own-photo scores, after adding a blank row for every photo that has none.
+
+    Scores are whole numbers 1-10, one column per rater; blank = not scored yet.
+    Rows for photos that are no longer in data/own_test stay in the file but are
+    ignored. Raises ValueError for a malformed file or score.
+    """
+    path = cfg_path(cfg, "own_test_scores")
+    if path.exists():
+        s = None
+        for enc in ("utf-8-sig", "cp1252", "mac_roman"):  # spreadsheets save in different encodings
+            try:
+                s = pd.read_csv(path, dtype=str, keep_default_na=False, encoding=enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        s.columns = [str(c).strip() for c in s.columns]
+        if any(c not in s.columns for c in SCORE_COLS):
+            raise ValueError(f"{path} needs the columns {', '.join(SCORE_COLS)}")
+        s = s.apply(lambda col: col.astype(str).str.strip())
+        s = s[s["dev_id"] != ""].reset_index(drop=True)  # blank rows left by a spreadsheet
+    else:
+        s = pd.DataFrame(columns=SCORE_COLS)
+    orphans = sorted(set(s["dev_id"]) - set(ids))
+    if orphans:
+        print(f"NOTE: {len(orphans)} row(s) in {path.name} match no photo in data/own_test and are ignored: "
+              f"{', '.join(orphans[:3])}{' ...' if len(orphans) > 3 else ''}")
+    if s["dev_id"].duplicated().any():
+        raise ValueError(f"{path}: {s.loc[s['dev_id'].duplicated(), 'dev_id'].iloc[0]} appears twice")
+    new = [i for i in ids if i not in set(s["dev_id"])]
+    if new:
+        add = pd.DataFrame({c: "" for c in s.columns}, index=range(len(new)))
+        add["dev_id"] = new
+        s = pd.concat([s, add], ignore_index=True)
+        _atomic_write_csv(s, path)
+    s = s[s["dev_id"].isin(ids)].copy()
+    for c in ("score_A", "score_B"):
+        v = s[c].astype(str).str.strip()
+        num = pd.to_numeric(v.mask(v == ""), errors="coerce")  # "8.0" from a spreadsheet is fine
+        bad = v[(v != "") & ~(num.notna() & (num == num.round()) & num.between(1, 10))]
+        if len(bad):
+            raise ValueError(f"{path}: {c} must be a whole number from 1 to 10, or blank; "
+                             f"got {bad.iloc[0]!r} for {s.loc[bad.index[0], 'dev_id']}")
+        s[c] = num
+    return s.reset_index(drop=True), path
+
+
+def load_bundle(cfg: dict[str, Any]) -> dict[str, Any] | None:
+    path = cfg_path(cfg, "models_dir") / "external_good.joblib"
+    return joblib.load(path) if path.exists() else None
+
+
+def score_sheets(cfg: dict[str, Any], s: pd.DataFrame, folder: Path) -> list[Path]:
+    """results/qa/own/score_sheet_NN.jpg: each unscored photo with its id, in the scores file's order."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    out_dir = cfg_path(cfg, "qa_dir") / "own"
+    for old in out_dir.glob("score_sheet_*.jpg"):
+        old.unlink()
+    todo = s[s[["score_A", "score_B"]].isna().any(axis=1)]["dev_id"].tolist()
+    if not todo:
+        return []
+    out_dir.mkdir(parents=True, exist_ok=True)
+    T, cols, per = 360, 4, 12
+    try:
+        font = ImageFont.load_default(size=22)
+    except TypeError:  # older Pillow
+        font = ImageFont.load_default()
+    paths = []
+    for page in range(0, len(todo), per):
+        chunk = todo[page:page + per]
+        rows = (len(chunk) + cols - 1) // cols
+        sheet = Image.new("RGB", (cols * T, rows * (T + 34)), "white")
+        d = ImageDraw.Draw(sheet)
+        for i, dev_id in enumerate(chunk):
+            with Image.open(folder / f"{dev_id}.jpg") as im:
+                im = im.convert("RGB")
+                im.thumbnail((T - 8, T - 8))
+            x, y = (i % cols) * T, (i // cols) * (T + 34)
+            sheet.paste(im, (x + (T - im.width) // 2, y + (T - im.height) // 2))
+            d.text((x + 8, y + T + 4), f"{page + i + 1}. {dev_id}", fill="black", font=font)
+        path = out_dir / f"score_sheet_{page // per + 1:02d}.jpg"
+        sheet.save(path, quality=85)
+        paths.append(path)
+    return paths
+
+
+def clear_own_outputs(cfg: dict[str, Any]) -> None:
+    """Remove earlier own-test results so stale numbers never sit next to a 'nothing to test' message."""
+    tables = cfg_path(cfg, "tables_dir")
+    gone = [q for q in (tables / "X1_owntest.csv", tables / "X1_owntest_preds.csv",
+                        cfg_path(cfg, "figures_dir") / "X1_owntest.png", tables.parent / "external_owntest.json")
+            if q.exists()]
+    for q in gone:
+        q.unlink()
+    if gone:
+        print(f"  Removed {len(gone)} earlier own-test output(s).")
+
+
+def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
+    """Score the trained classifier on data/own_test against labels/own_test_scores.csv."""
+    ep, seed = ext_params(cfg), int(cfg["seed"])
+    folder = cfg_path(cfg, "own_test")
+    photos = sorted(folder.glob("own_*.jpg")) if folder.exists() else []
+    if not photos:
+        print("Own test: no photos in data/own_test yet. Add them with: make owntest SRC=<folder of photos>")
+        clear_own_outputs(cfg)
+        return 0
+    try:
+        s, scores_p = own_scores(cfg, [q.stem for q in photos])
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    sheets = score_sheets(cfg, s, folder)
+    if sheets:
+        print(f"Own test: {len(sheets)} score sheet(s) in {sheets[0].parent} show each photo that still needs a "
+              "score, with its id, in the order of the scores file.")
+    s["mean_score"] = s[["score_A", "score_B"]].mean(axis=1)
+    lab = s[s["mean_score"].notna()].reset_index(drop=True)
+    if lab.empty:
+        print(f"Own test: {len(s)} photo(s), none scored yet. Fill in score_A (and score_B) in {scores_p}, "
+              "then run make test-ext.")
+        clear_own_outputs(cfg)
+        return 0
+    lab["path"] = [folder / f"{d}.jpg" for d in lab["dev_id"]]
+    X, used = embeddings(lab, folder, cfg)
+    rotations = [int(r) for r in embed_params(cfg)["rotations"]]
+    if used != bundle["embed_model"] or rotations != bundle["rotations"]:
+        print(f"ERROR: the model was trained on {bundle['embed_model']} embeddings (rotations {bundle['rotations']}) "
+              f"but these are {used} (rotations {rotations}). Run make train-ext again.", file=sys.stderr)
+        return 1
+    thr = int(bundle["good_threshold"])
+    y = (lab["mean_score"] >= thr).astype(int).to_numpy()
+    prob = bundle["pipeline"].predict_proba(X)[:, 1]
+    n_good, n_bad = int(y.sum()), int(len(y) - y.sum())
+    both_classes = n_good > 0 and n_bad > 0
+    m = metrics(y, prob) if both_classes else {"bal_acc": np.nan, "auc": np.nan}
+    # Several shots of one cup are near-duplicates: the CI resamples cups (groups), not shots.
+    groups = duplicate_groups(X, float(ep["dup_cosine"]))
+    n_groups = len(np.unique(groups))
+    ci = (group_bootstrap(y, prob, groups, int(ep["bootstrap_n"]), seed) if both_classes
+          else {"bal_acc": (np.nan, np.nan), "auc": (np.nan, np.nan)})
+    acc = float(np.mean((prob >= 0.5).astype(int) == y))
+    rho = float(spearmanr(prob, lab["mean_score"]).statistic) if lab["mean_score"].nunique() > 1 else np.nan
+
+    two = lab.dropna(subset=["score_A", "score_B"])
+    nan = np.nan
+    rows = [
+        {"metric": "balanced accuracy", "estimate": m["bal_acc"], "ci_low": ci["bal_acc"][0],
+         "ci_high": ci["bal_acc"][1], "n": len(lab), "chance": 0.5},
+        {"metric": "ROC AUC", "estimate": m["auc"], "ci_low": ci["auc"][0], "ci_high": ci["auc"][1],
+         "n": len(lab), "chance": 0.5},
+        {"metric": "accuracy", "estimate": acc, "ci_low": nan, "ci_high": nan, "n": len(lab),
+         "chance": max(n_good, n_bad) / len(lab)},
+        {"metric": "Spearman(P(good), mean score)", "estimate": rho, "ci_low": nan, "ci_high": nan,
+         "n": len(lab), "chance": 0.0},
+    ]
+    if len(two) >= 2:
+        ga, gb = (two["score_A"] >= thr).astype(int), (two["score_B"] >= thr).astype(int)
+        rows += [
+            {"metric": "raters: Spearman(score_A, score_B)",
+             "estimate": float(spearmanr(two["score_A"], two["score_B"]).statistic)
+             if two["score_A"].nunique() > 1 and two["score_B"].nunique() > 1 else nan,
+             "ci_low": nan, "ci_high": nan, "n": len(two), "chance": 0.0},
+            {"metric": "raters: same good / not-good call", "estimate": float((ga == gb).mean()),
+             "ci_low": nan, "ci_high": nan, "n": len(two), "chance": nan},
+        ]
+    table = pd.DataFrame(rows)
+    tables = cfg_path(cfg, "tables_dir")
+    _atomic_write_csv(table.round(4), tables / "X1_owntest.csv")
+    preds = lab[["dev_id", "score_A", "score_B", "mean_score"]].assign(
+        group=groups, good=y, p_good=prob.round(4), pred=(prob >= 0.5).astype(int))
+    _atomic_write_csv(preds, tables / "X1_owntest_preds.csv")
+    record = {"created": dt.datetime.now().isoformat(timespec="seconds"), "model_trained": bundle.get("created"),
+              "n_photos": len(s), "n_scored": len(lab), "n_groups": n_groups, "n_two_raters": len(two),
+              "n_good": n_good,
+              "n_not": n_bad, "good_threshold": thr, "embed_model": used,
+              "metrics": table.set_index("metric").to_dict(orient="index")}
+    out_json = tables.parent / "external_owntest.json"
+    out_json.write_text(json.dumps(_json_safe(record), indent=2, allow_nan=False) + "\n")
+    figure(preds.rename(columns={"mean_score": "score"}), cfg_path(cfg, "figures_dir") / "X1_owntest.png", thr,
+           "Your score (1-10; mean of raters)")
+
+    print(f"Own test: {len(lab)} scored photo(s) ({n_good} good, {n_bad} not; {len(s) - len(lab)} not scored yet), "
+          f"{n_groups} distinct cup(s) after merging near-identical shots.")
+    if both_classes:
+        print(f"  balanced accuracy {m['bal_acc']:.3f} (95% CI {ci['bal_acc'][0]:.3f}-{ci['bal_acc'][1]:.3f}), "
+              f"ROC AUC {m['auc']:.3f} (95% CI {ci['auc'][0]:.3f}-{ci['auc'][1]:.3f}); chance 0.5.")
+    else:
+        print("  balanced accuracy and AUC need both good and not-good photos: pour some bad hearts too.")
+    if n_groups < 20:
+        print(f"  NOTE: with {n_groups} distinct cups the CIs are wide; 20 or more is better.")
+    print(f"  Wrote {tables / 'X1_owntest.csv'}, X1_owntest_preds.csv, figures/X1_owntest.png and {out_json.name}.")
     return 0
 
 
@@ -338,8 +549,8 @@ def _json_safe(x: Any) -> Any:
     return x
 
 
-def figure(oof: pd.DataFrame, path: Path, threshold: int) -> None:
-    """Out-of-fold P(good) against the set's 1-10 score."""
+def figure(oof: pd.DataFrame, path: Path, threshold: int, xlabel: str = "Roboflow score (1-10)") -> None:
+    """Predicted P(good) against the 1-10 score."""
     from latte import plots
 
     plots.setup()
@@ -351,8 +562,8 @@ def figure(oof: pd.DataFrame, path: Path, threshold: int) -> None:
                    linewidths=0, label=("good" if good else "not good") + f" (n={len(d)})")
     ax.axhline(0.5, color="0.5", lw=0.6, ls="--")
     ax.axvline(threshold - 0.5, color="0.5", lw=0.6, ls=":")
-    ax.set_xlabel("Roboflow score (1-10)")
-    ax.set_ylabel("Out-of-fold P(good)")
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel("Predicted P(good)")
     ax.set_xticks(range(1, 11))
     ax.set_ylim(-0.03, 1.03)
     ax.legend(frameon=False, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2)
@@ -363,8 +574,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--quick", action="store_true", help="2 repeats, 20 permutations (a fast check)")
+    ap.add_argument("--test-only", action="store_true",
+                    help="don't retrain: score the saved model on the own test photos (make test-ext)")
     args = ap.parse_args(argv)
-    return run(load_config(args.config), args.quick)
+    cfg = load_config(args.config)
+    if args.test_only:
+        bundle = load_bundle(cfg)
+        if bundle is None:
+            print("ERROR: no trained model (models/external_good.joblib). Run make train-ext first.", file=sys.stderr)
+            return 1
+        return own_test(cfg, bundle)
+    return run(cfg, args.quick)
 
 
 if __name__ == "__main__":

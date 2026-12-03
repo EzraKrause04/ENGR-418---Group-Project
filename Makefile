@@ -8,6 +8,7 @@
 #   make qa                         contact sheets of every cup circle and crop (ARGS=--dev: dev set)
 #   make devset SRC=export.zip      import the licensed dev set into data/dev_external (no stock photos)
 #   make train-ext                  good/not-good classifier on that set (Roboflow score >= 6; not in make all)
+#   make owntest SRC=folder / make test-ext   add your own test photos / score the model on them
 #   make circles                    check each circle by eye: accept it or click a fix
 #   make features                   segment milk vs crema, handcrafted features -> features/features.csv
 #   make gonogo                     go/no-go check (section 16): box plots, LOSO accuracy, score spread
@@ -52,10 +53,10 @@ BLOCKS  ?= 2
 ARGS    ?=
 
 .PHONY: help setup venv-check schedule ingest label circles qa features embed weights \
-        devset train-ext agree gonogo train leakcheck final figures readme repro demo test env all clean
+        devset train-ext owntest test-ext agree gonogo train leakcheck final figures readme repro demo test env all clean
 
 help:
-	@sed -n '2,21p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '2,22p' Makefile | sed 's/^# \{0,1\}//'
 
 # --- environment ------------------------------------------------------------
 
@@ -106,6 +107,13 @@ devset: venv-check
 
 train-ext: venv-check
 	$(PYTHON) scripts/train_external.py --config $(CONFIG) $(ARGS)
+
+owntest: venv-check
+	@test -n "$(SRC)" || { echo "usage: make owntest SRC=path/to/photo-folder [ARGS=--replace]"; exit 1; }
+	$(PYTHON) scripts/import_dev.py --config $(CONFIG) --own "$(SRC)" $(ARGS)
+
+test-ext: venv-check
+	$(PYTHON) scripts/train_external.py --config $(CONFIG) --test-only $(ARGS)
 
 qa: venv-check
 	$(PYTHON) scripts/qa_sheets.py --config $(CONFIG) $(ARGS)
