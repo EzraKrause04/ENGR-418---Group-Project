@@ -30,16 +30,27 @@ Method:
 - **Permutation test:** the tested statistic is the mean balanced accuracy
   over the first ``external.perm_repeats`` repeats. Each of the
   ``external.permutations`` null runs computes the same statistic, with the
-  same split seeds, on shuffled labels. p = (1 + #{null >= observed}) / (1 + n).
+  same split seeds, on labels shuffled between whole near-duplicate groups.
+  p = (1 + #{null >= observed}) / (1 + n).
 - **Final model:** fit on every image -> ``models/external_good.joblib``
   (gitignored).
 
 Own test photos (``make owntest SRC=<folder>``, then ``make test-ext``): the
 saved model scores the team's photos in data/own_test against their 1-10
 scores in labels/own_test_scores.csv (score_A, score_B; good = mean score of
-at least the same threshold). They are never used for training. Outputs
+at least the same threshold). They are never used to train this model
+(models/external_good.joblib); make train-own trains a separate model on them
+(below), so only make test-ext's numbers are a held-out test. Outputs
 X1_owntest.csv, X1_owntest_preds.csv, figures/X1_owntest.png and
 results/external_owntest.json. ``make train-ext`` also runs this at the end.
+
+Combined training (``make train-own``): the Roboflow photos plus the team's
+scored own photos (team scores only, never score_claude), with near-identical
+photos grouped across both sets. Metrics are reported for all photos and for
+each source, with a permutation test (labels shuffled between whole cups within
+each source) for both. Outputs X2_combined.csv, X2_combined_oof.csv, figures/X2_combined_own.png,
+results/external_combined.json and models/latte_good.joblib (kept apart from
+external_good.joblib, so make test-ext still tests on unseen photos).
 
 Outputs: results/tables/X1_external_good.csv (metrics), X1_external_oof.csv
 (per image), results/figures/X1_external.png, results/external_good.json.
@@ -183,6 +194,27 @@ def nested_oof(X: np.ndarray, y: np.ndarray, groups: np.ndarray, Cs: list[float]
     return prob, chosen
 
 
+def permute_by_group(y: np.ndarray, groups: np.ndarray, rng: np.random.Generator,
+                     mask: np.ndarray | None = None) -> np.ndarray:
+    """Shuffle labels between whole groups (cups), never between shots of one cup.
+
+    Within ``mask``, the label vectors of groups of the same size are shuffled
+    among those groups, so each group's internal structure and the class counts
+    are kept. Photos outside ``mask`` keep their labels.
+    """
+    out = y.copy()
+    m = np.ones(len(y), bool) if mask is None else mask
+    members = {g: np.flatnonzero((groups == g) & m) for g in np.unique(groups[m])}
+    by_size: dict[int, list] = {}
+    for g, idx in members.items():
+        by_size.setdefault(len(idx), []).append(g)
+    for gs in by_size.values():
+        order = rng.permutation(len(gs))
+        for g_to, k in zip(gs, order):
+            out[members[g_to]] = y[members[gs[k]]]
+    return out
+
+
 def metrics(y: np.ndarray, prob: np.ndarray) -> dict[str, float]:
     pred = (prob >= 0.5).astype(int)
     return {"bal_acc": float(balanced_accuracy_score(y, pred)),
@@ -260,7 +292,7 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
     rng = np.random.default_rng(seed)
     null = []
     for i in range(int(ep["permutations"])):
-        y_perm = rng.permutation(y)
+        y_perm = permute_by_group(y, groups, rng)
         null.append(float(np.mean([metrics(y_perm, nested_oof(X, y_perm, groups, Cs, outer, inner, seed + r)[0])
                                    ["bal_acc"] for r in range(k)])))
         if (i + 1) % 25 == 0:
@@ -588,6 +620,169 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Train on the Roboflow set plus the team's scored photos (make train-own)
+# ---------------------------------------------------------------------------
+
+
+def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
+    """Train on the Roboflow photos plus the team's own scored photos, and test by cross-validation.
+
+    Own photos are labelled by the team only (mean of score_A and score_B; never
+    score_claude). Near-identical photos are grouped across both sets so one cup
+    never sits on both sides of a split. Metrics are reported for all photos and
+    for each source; the own-photo numbers are the ones that say whether the
+    model works on our cups. The final model is saved separately
+    (models/latte_good.joblib) so make test-ext still tests the Roboflow-only
+    model on photos it never saw.
+    """
+    ep, seed = ext_params(cfg), int(cfg["seed"])
+    if quick:
+        ep = {**ep, "repeats": 2, "permutations": 20, "perm_repeats": 1, "bootstrap_n": 200}
+    thr = int(ep["good_threshold"])
+    rf_folder = cfg_path(cfg, "dev_external") / ep["name"]
+    own_folder = cfg_path(cfg, "own_test")
+    try:
+        rf = load_set(rf_folder, thr)
+    except FileNotFoundError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    photos = sorted(own_folder.glob("own_*.jpg")) if own_folder.exists() else []
+    if not photos:
+        print("ERROR: no own photos in data/own_test. Add them with make owntest SRC=<folder>.", file=sys.stderr)
+        return 1
+    try:
+        sc, scores_p = own_scores(cfg, [q.stem for q in photos])
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    sc["score"] = sc[["score_A", "score_B"]].mean(axis=1)  # the team's labels only, never score_claude
+    own = sc[sc["score"].notna()][["dev_id", "score"]].reset_index(drop=True)
+    own_y = (own["score"] >= thr).astype(int)
+    need = int(ep["outer_folds"])
+    if own_y.sum() < 2 or (len(own_y) - own_y.sum()) < 2:
+        print(f"ERROR: {len(own)} own photo(s) have a team score ({int(own_y.sum())} good, "
+              f"{int(len(own_y) - own_y.sum())} not). Score them in {scores_p} (score_A, and score_B if you can); "
+              "at least 2 good and 2 not-good are needed, and 20 or more photos is much better.", file=sys.stderr)
+        return 1
+    own["path"] = [own_folder / f"{d}.jpg" for d in own["dev_id"]]
+
+    X_rf, used_rf = embeddings(rf, rf_folder, cfg)
+    X_own, used_own = embeddings(own, own_folder, cfg)
+    if used_rf != used_own:
+        print(f"ERROR: the two sets were embedded with different models ({used_rf}, {used_own}).", file=sys.stderr)
+        return 1
+    df = pd.concat([rf.assign(source="roboflow")[["dev_id", "score", "good", "source"]],
+                    own.assign(good=own_y, source="own")[["dev_id", "score", "good", "source"]]],
+                   ignore_index=True)
+    X = np.vstack([X_rf, X_own])
+    y = df["good"].to_numpy()
+    src = df["source"].to_numpy()
+    groups = duplicate_groups(X, float(ep["dup_cosine"]))
+    outer, inner = int(ep["outer_folds"]), int(ep["inner_folds"])
+    per_class = [len(np.unique(groups[y == c])) for c in (0, 1)]
+    if min(per_class) < need:
+        print(f"ERROR: only {per_class[1]} good and {per_class[0]} not-good distinct cups; need {need} of each.",
+              file=sys.stderr)
+        return 1
+    n_cups_own = len(np.unique(groups[src == "own"]))
+    print(f"{len(df)} photos: {len(rf)} Roboflow + {len(own)} own ({n_cups_own} distinct cups; "
+          f"{int(own_y.sum())} good, {int(len(own_y) - own_y.sum())} not by the team's scores).")
+    Cs = [float(c) for c in cfg["grids"]["logreg_C"]]
+
+    probs, chosen = [], []
+    for r in range(int(ep["repeats"])):
+        prob, c = nested_oof(X, y, groups, Cs, outer, inner, seed + r)
+        probs.append(prob)
+        chosen += c
+    mean_prob = np.mean(probs, axis=0)
+
+    def subset_rows(name: str, mask: np.ndarray) -> list[dict[str, Any]]:
+        yy, pp, gg = y[mask], mean_prob[mask], groups[mask]
+        if len(np.unique(yy)) < 2:
+            return []
+        est = metrics(yy, pp)
+        ci = group_bootstrap(yy, pp, gg, int(ep["bootstrap_n"]), seed)
+        per = pd.DataFrame([metrics(yy, q[mask]) for q in probs])
+        return [{"photos": name, "metric": m, "estimate": est[k], "ci_low": ci[k][0], "ci_high": ci[k][1],
+                 "per_repeat_mean": per[k].mean(), "per_repeat_sd": per[k].std(ddof=1) if len(per) > 1 else np.nan,
+                 "n": int(mask.sum()), "cups": len(np.unique(gg)), "chance": 0.5, "p_value": np.nan}
+                for m, k in (("balanced accuracy", "bal_acc"), ("ROC AUC", "auc"))]
+
+    rows = subset_rows("all", np.ones(len(y), bool)) + subset_rows("own", src == "own") + \
+        subset_rows("roboflow", src == "roboflow")
+
+    # Permutation test: labels shuffled between whole cups (near-duplicate groups) within each source, keeping
+    # each source's class balance; the statistics are the mean balanced accuracy over the first k repeats,
+    # overall and on the own photos.
+    k = min(int(ep["perm_repeats"]), int(ep["repeats"]))
+    obs_all = float(np.mean([metrics(y, q)["bal_acc"] for q in probs[:k]]))
+    own_m = src == "own"
+    obs_own = float(np.mean([metrics(y[own_m], q[own_m])["bal_acc"] for q in probs[:k]]))
+    rng = np.random.default_rng(seed)
+    null_all, null_own = [], []
+    for i in range(int(ep["permutations"])):
+        y_perm = y.copy()
+        for sname in ("roboflow", "own"):
+            y_perm = permute_by_group(y_perm, groups, rng, mask=src == sname)
+        oofs = [nested_oof(X, y_perm, groups, Cs, outer, inner, seed + r)[0] for r in range(k)]
+        null_all.append(float(np.mean([metrics(y_perm, q)["bal_acc"] for q in oofs])))
+        null_own.append(float(np.mean([metrics(y_perm[own_m], q[own_m])["bal_acc"] for q in oofs])))
+        if (i + 1) % 25 == 0:
+            print(f"  permutations: {i + 1}/{ep['permutations']}", flush=True)
+    for name, obs, null in (("all", obs_all, np.asarray(null_all)), ("own", obs_own, np.asarray(null_own))):
+        p_value = float((1 + np.sum(null >= obs)) / (1 + len(null))) if len(null) else np.nan
+        rows.append({"photos": name, "metric": f"permutation test: balanced accuracy, mean of {k} repeats",
+                     "estimate": obs, "ci_low": np.nan, "ci_high": np.nan, "per_repeat_mean": np.nan,
+                     "per_repeat_sd": np.nan, "n": int((own_m if name == "own" else np.ones(len(y), bool)).sum()),
+                     "cups": np.nan, "chance": float(null.mean()) if len(null) else np.nan, "p_value": p_value})
+    table = pd.DataFrame(rows)
+    tables = cfg_path(cfg, "tables_dir")
+    _atomic_write_csv(table.round(4), tables / "X2_combined.csv")
+    oof = df.assign(group=groups, p_good=mean_prob.round(4), pred=(mean_prob >= 0.5).astype(int))
+    _atomic_write_csv(oof, tables / "X2_combined_oof.csv")
+
+    final = make_search(Cs, max(2, min(inner, len(np.unique(groups)))), seed)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        final.fit(X, y, groups=groups)
+    models_dir = cfg_path(cfg, "models_dir")
+    models_dir.mkdir(parents=True, exist_ok=True)
+    joblib.dump({"pipeline": final.best_estimator_, "embed_model": used_rf,
+                 "rotations": [int(r) for r in embed_params(cfg)["rotations"]], "good_threshold": thr,
+                 "input": "whole photo", "trained_on": "roboflow + own (team scores)",
+                 "created": dt.datetime.now().isoformat(timespec="seconds")}, models_dir / "latte_good.joblib")
+    record = {"created": dt.datetime.now().isoformat(timespec="seconds"), "n_roboflow": len(rf), "n_own": len(own),
+              "own_cups": n_cups_own, "n_groups": len(np.unique(groups)), "embed_model": used_rf,
+              "good_threshold": thr, "own_labels": "mean of score_A and score_B (team only)",
+              "params": {kk: ep[kk] for kk in ("outer_folds", "inner_folds", "repeats", "permutations",
+                                               "perm_repeats", "dup_cosine", "bootstrap_n")},
+              "C_chosen_counts": pd.Series(chosen).value_counts().sort_index().to_dict(),
+              "final_C": float(final.best_params_["clf__C"]), "seed": seed, "quick": quick,
+              "metrics": {f"{r['photos']}: {r['metric']}": {kk: r[kk] for kk in ("estimate", "ci_low", "ci_high",
+                                                                                "p_value", "n")} for r in rows}}
+    out_json = tables.parent / "external_combined.json"
+    out_json.write_text(json.dumps(_json_safe(record), indent=2, allow_nan=False) + "\n")
+    o = oof[oof["source"] == "own"]
+    figure(o[["score", "good", "p_good"]], cfg_path(cfg, "figures_dir") / "X2_combined_own.png", thr,
+           "Your score (1-10; mean of raters)")
+
+    t = table.set_index(["photos", "metric"])
+    for name, label in (("own", "your photos"), ("all", "all photos")):
+        if (name, "balanced accuracy") in t.index:
+            b, a = t.loc[(name, "balanced accuracy")], t.loc[(name, "ROC AUC")]
+            print(f"Cross-validated, {label}: balanced accuracy {b['estimate']:.3f} "
+                  f"(95% CI {b['ci_low']:.3f}-{b['ci_high']:.3f}), ROC AUC {a['estimate']:.3f} "
+                  f"(95% CI {a['ci_low']:.3f}-{a['ci_high']:.3f}); chance 0.5.")
+    for name, label in (("own", "your photos"), ("all", "all photos")):
+        r = t.loc[(name, f"permutation test: balanced accuracy, mean of {k} repeats")]
+        print(f"Permutation test, {label}: {r['estimate']:.3f} vs shuffled {r['chance']:.3f}; "
+              f"p = {r['p_value']:.3g} (n = {ep['permutations']}).")
+    print(f"Wrote {tables / 'X2_combined.csv'}, X2_combined_oof.csv, figures/X2_combined_own.png, "
+          f"{out_json.name} and models/latte_good.joblib.")
+    return 0
+
+
 def _json_safe(x: Any) -> Any:
     """NaN -> None, numpy scalars -> Python, dict keys -> str, so the record is strict JSON."""
     if isinstance(x, dict):
@@ -626,6 +821,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--quick", action="store_true", help="2 repeats, 20 permutations (a fast check)")
+    ap.add_argument("--with-own", action="store_true",
+                    help="train on the Roboflow photos plus the team's scored own photos (make train-own)")
     ap.add_argument("--test-only", action="store_true",
                     help="don't retrain: score the saved model on the own test photos (make test-ext)")
     args = ap.parse_args(argv)
@@ -636,6 +833,8 @@ def main(argv: list[str] | None = None) -> int:
             print("ERROR: no trained model (models/external_good.joblib). Run make train-ext first.", file=sys.stderr)
             return 1
         return own_test(cfg, bundle)
+    if args.with_own:
+        return run_combined(cfg, args.quick)
     return run(cfg, args.quick)
 
 

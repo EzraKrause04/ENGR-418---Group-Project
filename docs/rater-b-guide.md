@@ -102,7 +102,7 @@ make demo               # http://127.0.0.1:7863
 
 ## 7. Testing the Roboflow-trained model on our own photos
 
-We trained a good / not-good classifier on the Roboflow photos (`make train-ext`; "good" = their score of at least 6 of 10). To see whether it works on real cups, we test it on our own photos, which are never used for training:
+We trained a good / not-good classifier on the Roboflow photos (`make train-ext`; "good" = their score of at least 6 of 10). To see whether it works on real cups, we test it on our own photos, which that model never sees. (`make train-own` then trains a second model on the Roboflow photos plus our scored photos, with cross-validation; see the README.)
 
 1. Photograph cups overhead at about 30 cm, no flash, whole cup in frame. Pour some bad hearts on purpose: the test needs both. JPEG, not HEIC.
 2. Run `make owntest SRC=<folder of photos>`. Each photo is renamed `own_<hash>` (no file names or capture times are kept) and its metadata is stripped. Running it again with new photos adds them; photos already imported are skipped.

@@ -1,5 +1,5 @@
 {
-  "created": "2026-12-02T16:49:20",
+  "created": "2026-12-02T22:53:26",
   "dataset": "latte-art-hearts",
   "source": "https://universe.roboflow.com/home-r23oa/latte-art-hearts (CC BY 4.0)",
   "n": 72,
@@ -68,13 +68,13 @@
       "ci_high": null,
       "per_repeat_mean": null,
       "per_repeat_sd": null,
-      "chance": 0.500957528957529,
-      "p_value": 0.04950495049504951
+      "chance": 0.4907657657657657,
+      "p_value": 0.009900990099009901
     }
   },
   "null_bal_acc": {
-    "mean": 0.500957528957529,
-    "q95": 0.5964607464607464
+    "mean": 0.4907657657657657,
+    "q95": 0.5777734877734878
   },
   "inputs_sha256": "6306ee5d13a792292c8a81d2a859588752f1045d202a69512e9f089528874c33"
 }

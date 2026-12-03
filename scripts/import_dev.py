@@ -274,8 +274,8 @@ Photos:      {kept}
 Last import, not added:
 {dropped or "  none"}
 
-Used only as a test set for the classifier trained on the Roboflow set (make test-ext); never for
-training. Metadata (EXIF incl. GPS, XMP, ICC) was stripped and images resized like make ingest.
+A held-out test set for the classifier trained on the Roboflow set only (make test-ext). make
+train-own trains a separate model (models/latte_good.joblib) on the scored ones. Metadata (EXIF incl. GPS, XMP, ICC) was stripped and images resized like make ingest.
 Photos are named own_<hash of their pixels>, so no file names, folders or capture times are kept.
 Scores go in labels/own_test_scores.csv.
 """

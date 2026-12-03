@@ -1,6 +1,6 @@
 {
-  "created": "2026-12-02T19:51:36",
-  "model_trained": null,
+  "created": "2026-12-02T22:53:28",
+  "model_trained": "2026-12-02T22:53:26",
   "n_photos": 51,
   "good_threshold": 6,
   "embed_model": "vit_small_patch14_dinov2.lvd142m",

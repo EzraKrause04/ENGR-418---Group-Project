@@ -458,3 +458,20 @@ anything it can't know (especially "Changed by hand").
 - **Results against Claude's scores only (no team scores yet):** 51 photos from 32 distinct cups; 32 good and 19 not by Claude's scores. Balanced accuracy 0.706 (95% CI 0.529–0.898), ROC AUC 0.730 (0.494–0.933), accuracy 0.725 (majority class 0.627), Spearman 0.44. These measure agreement with an AI rater, not with the team.
 - **Files created or changed:** `labels/own_test_scores.csv` (`score_claude`), `labels/own_test_claude.csv`, `scripts/train_external.py`, `tests/test_train_external.py`, `README.md`, `CLAUDE.md`, `results/tables/X1_owntest*.csv`, `results/figures/X1_owntest_claude.png`, `results/external_owntest.json`.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-02: Training on the Roboflow set plus the team's own photos (make train-own)
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** the student asked to train the model on their own photos as well. Claude Code added `make train-own` (`train_external.py --with-own`).
+  - It trains on the 72 Roboflow photos (labelled with the set's scores) plus the team's own photos. The own photos are labelled with the mean of `score_A` and `score_B` only, never `score_claude`.
+  - Near-identical photos are grouped into cups across both sets, so one cup is never split between training and testing.
+  - It reports cross-validated results for all photos, the own photos and the Roboflow photos, plus permutation tests.
+  - The final model goes to `models/latte_good.joblib`. The Roboflow-only model is kept, so `make test-ext` stays a held-out test.
+  - A blind scoring sheet with only the student's column (`labels/score_A_sheet.csv`, gitignored) keeps Claude's scores out of view while the student scores.
+- **Key prompts (summary):** "we need to train hte model"; the student chose "Add my photos to training".
+- **Verification:** a test for the combined training. An independent review (2 reviewers, 1 skeptic per finding) confirmed 2 problems, both fixed:
+  - the permutation tests shuffled labels between single photos even though shots of one cup share a label, so p-values came out too small. They now shuffle whole cups. This also applies to `make train-ext`.
+  - the help text and docs still said the own photos were never used for training.
+- **Rerun of `make train-ext` with the corrected permutation test:** the estimates are unchanged (balanced accuracy 0.611, AUC 0.679). Permutation p = 0.0099 (0 of 100 shuffles reached the observed 0.616; null mean 0.491). The earlier run gave 0.0495, so with 100 shuffles the p-value is only resolved to roughly 0.01–0.05.
+- **Files created or changed:** `scripts/train_external.py`, `scripts/import_dev.py`, `tests/test_train_external.py`, `Makefile`, `.gitignore`, `README.md`, `docs/rater-b-guide.md`, `CLAUDE.md`, `results/tables/X1_external_good.csv`, `results/external_good.json`, `results/figures/X1_external.png`, `results/external_owntest.json`.
+- **Changed by hand afterwards:** _(student to fill in)_

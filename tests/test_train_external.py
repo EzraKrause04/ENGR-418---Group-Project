@@ -270,3 +270,49 @@ def test_own_test_reports_claude_scores_separately(project, cfg, tmp_path):
     s.to_csv(scores_p, index=False)
     r = run_script("scripts/train_external.py", project, "--test-only")
     assert r.returncode == 1 and "score_claude" in r.stderr
+
+
+def test_train_own_combines_sets_and_uses_team_scores_only(project, cfg, tmp_path):
+    small_config(project)
+    fake_set(cfg)
+    assert run_script("scripts/train_external.py", project).returncode == 0
+    roboflow_model = (cfg_path(cfg, "models_dir") / "external_good.joblib").read_bytes()
+    assert run_script("scripts/import_dev.py", project, "--own", str(own_photos(tmp_path, 8))).returncode == 0
+    run_script("scripts/train_external.py", project, "--test-only")
+    scores_p = cfg_path(cfg, "own_test_scores")
+    s = pd.read_csv(scores_p, dtype=str, keep_default_na=False)
+    s["score_claude"] = "9"                       # an AI rater's column must never become a label
+    s.to_csv(scores_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--with-own")
+    assert r.returncode == 1 and "have a team score" in r.stderr   # Claude's scores alone aren't enough
+
+    s["score_A"] = ["8", "3", "9", "2", "7", "4", "8", "2"]
+    s.to_csv(scores_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--with-own")
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "18 Roboflow + 8 own" in r.stdout and "4 good, 4 not by the team's scores" in r.stdout
+    t = pd.read_csv(cfg_path(cfg, "tables_dir") / "X2_combined.csv")
+    assert {"all", "own", "roboflow"} <= set(t["photos"])
+    assert t[t["metric"].str.startswith("permutation")]["photos"].tolist() == ["all", "own"]
+    oof = pd.read_csv(cfg_path(cfg, "tables_dir") / "X2_combined_oof.csv")
+    own = oof[oof["source"] == "own"].set_index("dev_id")
+    assert (own["score"] == pd.to_numeric(s.set_index("dev_id")["score_A"]).loc[own.index]).all()
+    assert (cfg_path(cfg, "models_dir") / "latte_good.joblib").exists()
+    assert (cfg_path(cfg, "models_dir") / "external_good.joblib").read_bytes() == roboflow_model  # untouched
+    assert (cfg_path(cfg, "figures_dir") / "X2_combined_own.png").exists()
+    json.loads((cfg_path(cfg, "tables_dir").parent / "external_combined.json").read_text())
+
+
+def test_permute_by_group_moves_whole_groups():
+    mod = _module()
+    rng = np.random.default_rng(0)
+    groups = np.array([0, 0, 1, 1, 2, 2, 3, 4, 5])
+    y = np.array([1, 1, 0, 0, 1, 1, 0, 1, 0])
+    for _ in range(50):
+        p = mod.permute_by_group(y, groups, rng)
+        for g in (0, 1, 2):
+            assert len(set(p[groups == g])) == 1          # shots of one cup keep one label
+        assert p.sum() == y.sum()                         # class counts kept
+    mask = np.array([True] * 6 + [False] * 3)
+    p = mod.permute_by_group(y, groups, rng, mask=mask)
+    assert (p[~mask] == y[~mask]).all()

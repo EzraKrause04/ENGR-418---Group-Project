@@ -40,3 +40,5 @@ report/*.pdf
 Thumbs.db
 .vscode/
 .idea/
+# Temporary blind scoring sheet (merged into labels/own_test_scores.csv)
+labels/score_A_sheet.csv

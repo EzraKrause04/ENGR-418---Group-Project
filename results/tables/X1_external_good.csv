@@ -2,4 +2,4 @@ metric,estimate,ci_low,ci_high,per_repeat_mean,per_repeat_sd,chance,p_value
 balanced accuracy,0.6108,0.4924,0.7288,0.6026,0.0572,0.5,
 ROC AUC,0.6788,0.5469,0.8045,0.6499,0.0482,0.5,
 "Spearman(P(good), score)",0.4095,,,,,0.0,
-"permutation test: balanced accuracy, mean of 3 repeats",0.6161,,,,,0.501,0.0495
+"permutation test: balanced accuracy, mean of 3 repeats",0.6161,,,,,0.4908,0.0099
