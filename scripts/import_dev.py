@@ -5,8 +5,8 @@
     make devset SRC=... ARGS="--replace --exclude-list dev_drop.txt"
 
 The only set the brief allows is the Roboflow Universe "latte-art-hearts" set,
-and only for developing rim detection and segmentation: these images are
-never used for labelling, training or evaluation, and the folder is gitignored.
+originally only for developing rim detection and segmentation. The folder is
+gitignored: the images are never committed or redistributed.
 
 What it does, for every .jpg/.jpeg/.png in the export (a zip is read in
 memory and never extracted, so no path inside it can write anywhere):
@@ -20,7 +20,10 @@ memory and never extracted, so no path inside it can write anywhere):
   ``<name>_<ext>.rf.<hash>.<ext>``, and augmented copies share ``<name>``.
 - **Strips all metadata** (EXIF incl. GPS, XMP, ICC) and resizes to 1024 px,
   exactly like ``make ingest``.
-- **Ignores the class folders.** The set's scores are never read or stored.
+- **Ignores the class folders** unless ``--keep-scores`` is given. Then the
+  set's 1-10 score for each kept image (its class folder) goes in
+  ``SCORES.csv``, for ``make train-ext`` (the students' decision of 2026-12-02
+  to train a good / not-good classifier on this set; see CLAUDE.md section 17).
 
 It writes ``data/dev_external/<name>/<id>.jpg``, plus ``MANIFEST.csv`` (one row
 per file in the export: what was kept or dropped, and why) and
@@ -196,7 +199,21 @@ def import_all(items: list[Member], out: Path, exclude: set[str], max_side: int,
         row["status"], row["dev_id"] = "kept", dev_id
 
 
+def scores_table(manifest: pd.DataFrame) -> pd.DataFrame:
+    """dev_id, score for kept images whose parent folder (the Roboflow class) is an integer."""
+    rows = []
+    for r in manifest[manifest["status"] == "kept"].itertuples():
+        cls = PurePosixPath(r.source_file).parent.name
+        if cls.isdigit():
+            rows.append({"dev_id": r.dev_id, "score": int(cls), "split": r.split})
+    return pd.DataFrame(rows, columns=["dev_id", "score", "split"])
+
+
 def provenance_text(args: argparse.Namespace, src: Path, kept: int, counts: dict[str, int]) -> str:
+    use = ("- The set's 1-10 scores were kept in SCORES.csv, to train a good / not-good classifier\n"
+           "  (make train-ext). They are a single unknown rater's scores, not the team's labels."
+           if args.keep_scores else
+           "- Used ONLY to develop and QA rim detection and segmentation; the set's class labels are not kept.")
     dropped = "\n".join(f"  {k}: {v}" for k, v in sorted(counts.items()) if k != "kept")
     return f"""External development images: {args.name}
 Source:      {args.url}
@@ -207,9 +224,8 @@ Kept:        {kept} image(s)
 Not used:
 {dropped or "  none"}
 
-Rules (CLAUDE.md section 6.6):
-- Used ONLY to develop and QA rim detection and segmentation.
-- Never used for labelling, training or evaluation; the set's class labels are not kept.
+Rules (CLAUDE.md sections 6.6 and 17):
+{use}
 - Never committed or redistributed (data/dev_external/ is gitignored).
 - Files named as commercial stock photos (iStock, Getty, ...) were dropped: the uploader can't
   relicense them, so the CC BY licence can't be relied on for them.
@@ -228,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--credit", default=DEFAULT_CREDIT)
     ap.add_argument("--exclude-list", type=Path, help="file of original file names to drop, one per line")
     ap.add_argument("--replace", action="store_true", help="delete data/dev_external/<name>/ first")
+    ap.add_argument("--keep-scores", action="store_true",
+                    help="write each kept image's class-folder score to SCORES.csv (for make train-ext)")
     args = ap.parse_args(argv)
 
     cfg = load_config(args.config)
@@ -273,6 +291,12 @@ def main(argv: list[str] | None = None) -> int:
 
     manifest = pd.DataFrame(rows, columns=MANIFEST_COLUMNS)
     _atomic_write_csv(manifest, out / "MANIFEST.csv")
+    if args.keep_scores:
+        scores = scores_table(manifest)
+        if scores.empty:
+            print("ERROR: --keep-scores, but no kept image sits in a numeric class folder.", file=sys.stderr)
+            return 1
+        _atomic_write_csv(scores, out / "SCORES.csv")
     counts = manifest["status"].value_counts().to_dict()
     kept = int(counts.get("kept", 0))
     (out / "PROVENANCE.txt").write_text(provenance_text(args, src, kept, counts))

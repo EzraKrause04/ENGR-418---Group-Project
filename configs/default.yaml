@@ -143,3 +143,16 @@ feedback:
   milk_min_predictions: 5          # a class needs at least this many confident OOF predictions
   score_model: best                # best = lowest E2 pooled MAE (non-dummy), or a model name e.g. ridge_hand
   milk_model: logreg_hand          # fixed in advance; picking the E3 winner would bias the chance test
+
+# --- Good / not-good classifier on the Roboflow set (make train-ext) --------
+# Students' decision, 2026-12-02: train on the set's own 1-10 scores, good = score >= good_threshold.
+external:
+  name: latte-art-hearts          # subfolder of data/dev_external
+  good_threshold: 6
+  outer_folds: 5
+  inner_folds: 3
+  repeats: 10                      # outer CV repeated with different splits
+  permutations: 100                # label shuffles for the permutation test ...
+  perm_repeats: 3                  # ... each averaged over this many CV repeats, like the observed value
+  dup_cosine: 0.93                 # embeddings this similar = same photo, kept in one fold (heart08/09 = 0.933)
+  bootstrap_n: 2000

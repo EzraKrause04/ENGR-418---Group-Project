@@ -413,3 +413,19 @@ anything it can't know (especially "Changed by hand").
 - **Findings:** of 115 images, 31 are named as iStock photos and were dropped. A visual check of the other 84 found 12 more that aren't usable photos (Dreamstime, Alamy and iStock watermarks, paintings, an illustration, text overlays); they are listed in `configs/dev_exclude.txt`. 72 remain. The export was stretched to 640 × 640, and most photos are taken at an angle, so the rim detector is low-confidence on 61 of the 72.
 - **Files created or changed:** `configs/dev_exclude.txt`. The images themselves stay in `data/dev_external/` (gitignored).
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-02: Good / not-good classifier on the Roboflow set
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** the students chose to train on the Roboflow set's own scores, with "good" = a score of at least 6 of 10, and to leave out milk condition for this part. Claude Code added:
+  - `make devset ... ARGS=--keep-scores`, which writes each kept image's class-folder score to `SCORES.csv`;
+  - `make train-ext` (`scripts/train_external.py`, config block `external:`). It uses whole-photo DINOv2 embeddings, because rim detection fails on these angled, stretched photos. Near-duplicate photos (cosine ≥ 0.93) are kept in one fold. The model is logistic regression with C chosen in an inner stratified group k-fold, evaluated with a 5-fold outer CV repeated 10 times, a group bootstrap CI and a permutation test. The final model is saved for later use.
+- **Key prompts (summary):** "Use Roboflow ≥6". Claude Code had recommended relabelling with the rubric, testing on the team's own cups and checking with Dr. Bai first; the students chose the faster option.
+- **Results (72 photos, 37 good):** balanced accuracy 0.611 (95% CI 0.492–0.729), ROC AUC 0.679 (0.547–0.805), on out-of-fold predictions averaged over 10 repeats. Per repeat: balanced accuracy 0.603 (SD 0.057). Spearman between P(good) and the 1–10 score 0.41. Permutation test p = 0.0495 (100 shuffles). Two photos (heart14 and heart18) are the same image but scored 6 and 5.
+- **Verification:** tests for the importer and the training script (`tests/test_train_external.py`). An independent review (3 reviewers, 1 skeptic per finding) confirmed 4 problems, all fixed:
+  - the embedding cache could mix fallback (ResNet-50) and DINOv2 vectors;
+  - the bootstrap CI was printed beside a different estimate;
+  - the permutation test compared one repeat but was reported beside the 10-repeat mean;
+  - one test didn't check that bootstrap groups stay together.
+- **Files created or changed:** `scripts/train_external.py`, `scripts/import_dev.py`, `configs/default.yaml`, `Makefile`, `README.md` (usage row, attribution), `CLAUDE.md` (section 17), `tests/test_train_external.py`, `tests/test_import_dev.py`, `results/tables/X1_external_*.csv`, `results/figures/X1_external.png`, `results/external_good.json`.
+- **Changed by hand afterwards:** _(student to fill in)_

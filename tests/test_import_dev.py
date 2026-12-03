@@ -133,3 +133,19 @@ def test_import_with_nothing_usable_fails(project, tmp_path):
         zf.writestr("train/1/istockphoto-1-612x612_jpg.rf.a.jpg", jpeg_bytes())
     r = run_script("scripts/import_dev.py", project, str(z))
     assert r.returncode == 1 and "nothing was imported" in r.stderr
+
+
+def test_keep_scores_writes_class_folder_scores(project, cfg, tmp_path):
+    z = fake_export(tmp_path / "export.zip")
+    r = run_script("scripts/import_dev.py", project, str(z), "--keep-scores")
+    assert r.returncode == 0, r.stderr
+    out = cfg_path(cfg, "dev_external") / "latte-art-hearts"
+    s = pd.read_csv(out / "SCORES.csv", dtype={"dev_id": str}).set_index("dev_id")
+    assert s["score"].to_dict() == {"heart02": 3, "0f3e9c1a-2b4d-4e5f-8a9b-1c2d3e4f5a6b": 5, "heart14": 4}
+    assert "SCORES.csv" in (out / "PROVENANCE.txt").read_text()
+
+
+def test_scores_not_kept_by_default(project, cfg, tmp_path):
+    z = fake_export(tmp_path / "export.zip")
+    assert run_script("scripts/import_dev.py", project, str(z)).returncode == 0
+    assert not (cfg_path(cfg, "dev_external") / "latte-art-hearts" / "SCORES.csv").exists()
