@@ -1,0 +1,52 @@
+dev_id,score_claude,design,note
+own_006d5a19de,7,heart,"clear shape, good contrast; short tail"
+own_0326bfbaab,4,heart,"blobby, little definition, white spread"
+own_089239d454,6,heart,"decent shape but small, slight asymmetry"
+own_1780ae3642,2,none,"foamy white blob, no design"
+own_1bdbfdb46a,6,tulip,defined but small; angled shot
+own_23bf0a30d2,8,swan,"well-defined, complex, good contrast"
+own_27dcb95abc,6,heart,"slightly lopsided, small top lobes"
+own_2912db55f8,7,heart,"fairly symmetric, good contrast, tail streak"
+own_2c21075b91,6,heart,same cup as own_27dcb95abc
+own_34603600f7,5,heart,"faint, thin pull-through, low definition"
+own_35a4ae7233,6,tulip,"layered, but heavy cut-through"
+own_3b670ead7f,4,heart,skewed sideways
+own_3c340d4951,7,wing heart,"good layers, small cup"
+own_40426834ba,8,wing heart,"symmetric, centred, good contrast"
+own_461612be0f,7,heart,"clean shape, a little small"
+own_4947372bcf,4,heart,"faint and smeared, low contrast"
+own_4ccc4e169a,5,heart,"small, low contrast, drifting"
+own_4eecd2de1d,8,rosetta,"well-defined, symmetric"
+own_665f155b40,8,rosetta,same cup as own_4eecd2de1d
+own_6c73a2d487,4,heart,"small, smeared"
+own_7333ef72e6,2,none,broken shapeless blob
+own_8d361357f8,7,tulip,clean layers; off-centre
+own_9198cb0aa5,7,rosetta,"good leaves, slight asymmetry, bubbly"
+own_99ed8f97d3,8,rosetta,same cup as own_4eecd2de1d
+own_9bf7090e90,6,heart,"ok shape, small"
+own_a483a9b72a,7,heart,same cup as own_006d5a19de
+own_a8304ce10a,8,swan,same cup as own_23bf0a30d2
+own_a857e85b4e,4,heart,"lopsided, tail smeared sideways"
+own_b0c757b34a,7,tulip,same cup as own_8d361357f8
+own_b18c251412,7,dog (free pour + etching),"creative, recognisable, some smudging"
+own_b5236527c9,8,swan,same cup as own_23bf0a30d2
+own_badeccf6ab,4,heart,"swirled, messy"
+own_bcd340dc12,4,heart,same cup as own_badeccf6ab
+own_be4055b3a6,7,rosetta,"decent leaves, slightly smeared"
+own_bf0ec17330,8,rosetta,same cup as own_4eecd2de1d
+own_c7085a0411,7,heart,same cup as own_006d5a19de
+own_d08b21fa87,4,heart,same cup as own_6c73a2d487
+own_d297381e94,3,swirl,"messy, low contrast"
+own_d7653947a1,3,none,"large white pear-shaped blob, no definition"
+own_d7788233e7,7,wing heart,"layered, good definition, slightly off-centre"
+own_dcaf3c2653,6,heart,"wide, moderate contrast, slightly blurred edges"
+own_e04eff57d3,7,dog (free pour + etching),same cup as own_b18c251412
+own_e14afc8755,6,heart,"big, slightly lopsided, streak through"
+own_e178bd4e2f,3,swirl,same cup as own_d297381e94
+own_e2a99dd14e,3,swirl,same cup as own_d297381e94
+own_e73809b786,4,heart,same cup as own_3b670ead7f
+own_ed1216941f,6,heart,same cup as own_089239d454
+own_eedf12b209,7,rosetta,same cup as own_be4055b3a6
+own_f01a609eea,4,heart,same cup as own_a857e85b4e
+own_f02b3c7f0f,5,heart,"faint, low contrast"
+own_f3c4e69626,6,heart,same cup as own_e14afc8755
