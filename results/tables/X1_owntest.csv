@@ -1,5 +1,11 @@
 labels,metric,estimate,ci_low,ci_high,n,chance
+team,balanced accuracy,0.25,0.1378,0.3931,51,0.5
+team,ROC AUC,0.2405,0.0958,0.4072,51,0.5
+team,accuracy,0.2353,,,51,0.6667
+team,"Spearman(P(good), score)",-0.3495,,,51,0.0
 claude,balanced accuracy,0.7064,0.5292,0.8983,51,0.5
 claude,ROC AUC,0.7303,0.4944,0.9327,51,0.5
 claude,accuracy,0.7255,,,51,0.6275
 claude,"Spearman(P(good), score)",0.4393,,,51,0.0
+team vs claude,team mean vs Claude: Spearman,0.1328,,,51,0.0
+team vs claude,team mean vs Claude: same good / not-good call,0.4706,,,51,

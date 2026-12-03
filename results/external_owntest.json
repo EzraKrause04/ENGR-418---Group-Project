@@ -1,10 +1,16 @@
 {
-  "created": "2026-12-02T22:53:28",
+  "created": "2026-12-02T23:02:19",
   "model_trained": "2026-12-02T22:53:26",
   "n_photos": 51,
   "good_threshold": 6,
   "embed_model": "vit_small_patch14_dinov2.lvd142m",
   "labels": {
+    "team": {
+      "n": 51,
+      "n_good": 17,
+      "n_not": 34,
+      "n_groups": 32
+    },
     "claude": {
       "n": 51,
       "n_good": 32,
@@ -13,6 +19,34 @@
     }
   },
   "metrics": {
+    "team: balanced accuracy": {
+      "estimate": 0.25,
+      "ci_low": 0.1377641253869969,
+      "ci_high": 0.39307516082750954,
+      "n": 51,
+      "chance": 0.5
+    },
+    "team: ROC AUC": {
+      "estimate": 0.24048442906574397,
+      "ci_low": 0.09580592105263157,
+      "ci_high": 0.4071662732756358,
+      "n": 51,
+      "chance": 0.5
+    },
+    "team: accuracy": {
+      "estimate": 0.23529411764705882,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.6666666666666666
+    },
+    "team: Spearman(P(good), score)": {
+      "estimate": -0.3494922200006455,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
     "claude: balanced accuracy": {
       "estimate": 0.7064144736842105,
       "ci_low": 0.5292351147776184,
@@ -40,6 +74,20 @@
       "ci_high": null,
       "n": 51,
       "chance": 0.0
+    },
+    "team vs claude: team mean vs Claude: Spearman": {
+      "estimate": 0.13278075469968423,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
+    "team vs claude: team mean vs Claude: same good / not-good call": {
+      "estimate": 0.47058823529411764,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": null
     }
   }
 }
