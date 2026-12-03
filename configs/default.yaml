@@ -158,3 +158,4 @@ external:
   perm_repeats: 3                  # ... each averaged over this many CV repeats, like the observed value
   dup_cosine: 0.93                 # embeddings this similar = same photo, kept in one fold (heart08/09 = 0.933)
   bootstrap_n: 2000
+  crop_min_confidence: 0.3         # --crop: use the detected rim down to this edge support, else a central disk

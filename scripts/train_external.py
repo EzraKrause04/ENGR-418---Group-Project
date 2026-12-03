@@ -10,9 +10,13 @@ Those scores come from one unknown rater, not from our rubric.
 
 Method:
 
-- **Input:** the whole photo, not a rim crop. The set's photos are mostly taken
-  at an angle and were stretched to 640 x 640 by Roboflow, so rim detection
-  is unreliable on them (low confidence on 61 of 72).
+- **Input:** the whole photo by default. With ``--crop`` (any mode), a 512 px
+  masked crop of the cup's surface instead: the automatic rim when its edge
+  support is at least ``external.crop_min_confidence`` (0.3), else a central
+  disk of radius 40% of the shorter side. Crop outputs, caches and models get
+  a ``_crop`` suffix; the crop cache and model record a hash of the crop
+  settings. Near-duplicate groups always come from whole-photo embeddings,
+  because crops of different cups look alike.
 - **Features:** DINOv2 embeddings of the photo (the model in ``embed.model``),
   averaged over ``embed.rotations``. Cached by image hash in the dev folder.
 - **Near-duplicates:** photos whose embeddings have cosine similarity of at least
@@ -52,6 +56,11 @@ each source) for both. Outputs X2_combined.csv, X2_combined_oof.csv, figures/X2_
 results/external_combined.json and models/latte_good.joblib (kept apart from
 external_good.joblib, so make test-ext still tests on unseen photos).
 
+Own photos only (``make train-own ARGS=--own-only``, with or without --crop):
+the same cross-validation on the team's scored photos alone (no Roboflow
+photos), so the labels follow one definition of "good". Outputs X3_own*.csv,
+figures/X3_own*_own.png, results/own_only*.json and models/own_good*.joblib.
+
 Outputs: results/tables/X1_external_good.csv (metrics), X1_external_oof.csv
 (per image), results/figures/X1_external.png, results/external_good.json.
 The images are gitignored, so ``make repro`` can't rerun this; it isn't part of
@@ -81,10 +90,13 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from latte.embed import embed_params, load_embedder, rotation_average
+from latte.geometry import Circle, empty_circles, geometry_params, resolve_circle
+from latte.preprocess import prepare_cfg
 from latte.io import DEFAULT_CONFIG, _atomic_write_csv, cfg_path, load_config, load_rgb
 
 EXTERNAL_DEFAULTS = {"name": "latte-art-hearts", "good_threshold": 6, "outer_folds": 5, "inner_folds": 3,
-                     "repeats": 10, "permutations": 100, "perm_repeats": 3, "dup_cosine": 0.93, "bootstrap_n": 2000}
+                     "repeats": 10, "permutations": 100, "perm_repeats": 3, "dup_cosine": 0.93, "bootstrap_n": 2000,
+                     "crop_min_confidence": 0.3}
 
 
 def ext_params(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -117,26 +129,57 @@ def file_hash(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def embeddings(df: pd.DataFrame, folder: Path, cfg: dict[str, Any]) -> tuple[np.ndarray, str]:
-    """Whole-photo embeddings, cached in folder/emb_<model>.npz by image hash. Returns (X, model used).
+def crop_key(cfg: dict[str, Any]) -> str:
+    """A short hash of every setting that changes a cup crop, so caches and models never mix crop settings."""
+    from latte.preprocess import preprocess_params
 
+    pp = preprocess_params(cfg)
+    settings = {"min_conf": float(ext_params(cfg)["crop_min_confidence"]), "geometry": geometry_params(cfg),
+                "size": int(pp["size"]), "shrink": float(pp["radius_shrink"]), "fallback_r": 0.4}
+    return hashlib.sha256(json.dumps(settings, sort_keys=True, default=str).encode()).hexdigest()[:8]
+
+
+def cup_crop(rgb: np.ndarray, cfg: dict[str, Any]) -> tuple[np.ndarray, str]:
+    """The cup's liquid surface as a 512 px masked crop, so the model sees the latte art, not the table.
+
+    Uses the automatic rim detection when its edge support is at least
+    external.crop_min_confidence ("rim"; a visual check on both photo sets found
+    circles down to about 0.3 still frame the cup well, while near-zero ones
+    don't); otherwise a central disk with radius 40% of the shorter side
+    ("centre"), which suits close-ups.
+    """
+    gp = geometry_params(cfg)
+    c = resolve_circle("photo", rgb, empty_circles(), gp).circle
+    if c.r > 0 and np.isfinite(c.confidence) and c.confidence >= float(ext_params(cfg)["crop_min_confidence"]):
+        return prepare_cfg(rgb, c, cfg).crop, "rim"
+    H, W = rgb.shape[:2]
+    return prepare_cfg(rgb, Circle(W / 2, H / 2, 0.4 * min(H, W)), cfg).crop, "centre"
+
+
+def embeddings(df: pd.DataFrame, folder: Path, cfg: dict[str, Any],
+               crop: bool = False) -> tuple[np.ndarray, str, list[str]]:
+    """Embeddings of each photo (or of its cup crop), cached in folder/emb_<model>[_crop].npz by image hash.
+
+    Returns (X, model used, how each photo was cropped: "whole", "rim" or "centre").
     The cache only ever holds vectors from one model. If it was written by the
     fallback model, the configured model is tried again and, if it loads, every
     photo is re-embedded.
     """
     p = embed_params(cfg)
     rotations = [int(r) for r in p["rotations"]]
-    tag = f"{p['model']}{'' if p['pretrained'] else '_random'}_rot{'-'.join(map(str, rotations))}"
+    tag = f"{p['model']}{'' if p['pretrained'] else '_random'}_rot{'-'.join(map(str, rotations))}{('_crop' + crop_key(cfg)) if crop else ''}"
     cache_p = folder / f"emb_{tag.replace('/', '_')}.npz"
     hashes = [file_hash(Path(q)) for q in df["path"]]
     cache: dict[str, np.ndarray] = {}
+    how: dict[str, str] = {}
     used = cached_model = str(p["model"])
     if cache_p.exists():
         with np.load(cache_p, allow_pickle=False) as z:
             cached_model = str(z["model"])
             if cached_model == str(p["model"]):  # a cache from the fallback model is redone with the real one
                 cache = dict(zip(z["hashes"].tolist(), z["emb"]))
-    todo = [i for i, h in enumerate(hashes) if h not in cache]
+                how = dict(zip(z["hashes"].tolist(), z["how"].tolist())) if "how" in z.files else {}
+    todo = [i for i, h in enumerate(hashes) if h not in cache or h not in how]
     if todo:
         import torch
 
@@ -148,14 +191,17 @@ def embeddings(df: pd.DataFrame, folder: Path, cfg: dict[str, Any]) -> tuple[np.
             print(f"NOTE: {p['model']} unavailable ({emb.error}); using {emb.name}.")
         used = emb.name
         if emb.name != cached_model:  # never mix vectors from two models
-            cache = {}
-        todo = [i for i, h in enumerate(hashes) if h not in cache]
-        print(f"Embedding {len(todo)} photo(s) with {emb.name} ...", flush=True)
+            cache, how = {}, {}
+        todo = [i for i, h in enumerate(hashes) if h not in cache or h not in how]
+        print(f"Embedding {len(todo)} photo(s){' (cup crops)' if crop else ''} with {emb.name} ...", flush=True)
         for i in todo:
-            cache[hashes[i]] = rotation_average(emb, load_rgb(Path(df["path"][i])), rotations).astype(np.float32)
-        keep = sorted(set(hashes))
-        np.savez(cache_p, hashes=np.array(keep), emb=np.stack([cache[h] for h in keep]), model=np.array(used))
-    return np.stack([cache[h] for h in hashes]).astype(np.float64), used
+            rgb = load_rgb(Path(df["path"][i]))
+            img, how[hashes[i]] = cup_crop(rgb, cfg) if crop else (rgb, "whole")
+            cache[hashes[i]] = rotation_average(emb, img, rotations).astype(np.float32)
+        keep = sorted(set(hashes) | set(cache))
+        np.savez(cache_p, hashes=np.array(keep), emb=np.stack([cache[h] for h in keep]),
+                 how=np.array([how.get(h, "") for h in keep]), model=np.array(used))
+    return np.stack([cache[h] for h in hashes]).astype(np.float64), used, [how[h] for h in hashes]
 
 
 def duplicate_groups(X: np.ndarray, threshold: float) -> np.ndarray:
@@ -242,8 +288,15 @@ def group_bootstrap(y: np.ndarray, prob: np.ndarray, groups: np.ndarray, n_boot:
     return {k: tuple(np.quantile(v, [0.025, 0.975]).tolist()) if v else (np.nan, np.nan) for k, v in vals.items()}
 
 
-def run(cfg: dict[str, Any], quick: bool = False) -> int:
+def crop_note(how: list[str]) -> str:
+    c = pd.Series(how).value_counts()
+    return "" if set(c.index) == {"whole"} else f" Cup crops: {int(c.get('rim', 0))} from the rim, " \
+        f"{int(c.get('centre', 0))} central (rim not found)."
+
+
+def run(cfg: dict[str, Any], quick: bool = False, crop: bool = False) -> int:
     ep, seed = ext_params(cfg), int(cfg["seed"])
+    sfx = "_crop" if crop else ""
     if quick:
         ep = {**ep, "repeats": 2, "permutations": 20, "perm_repeats": 1, "bootstrap_n": 200}
     folder = cfg_path(cfg, "dev_external") / ep["name"]
@@ -259,11 +312,17 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
               file=sys.stderr)
         return 1
 
-    X, model_used = embeddings(df, folder, cfg)
-    groups = duplicate_groups(X, float(ep["dup_cosine"]))
+    X_whole, whole_used, _ = embeddings(df, folder, cfg)
+    X, model_used, how = embeddings(df, folder, cfg, crop) if crop else (X_whole, whole_used, ["whole"] * len(df))
+    if model_used != whole_used:
+        print(f"ERROR: whole photos and crops were embedded with different models ({whole_used}, {model_used}); "
+              "delete the emb_*.npz caches and run again online.", file=sys.stderr)
+        return 1
+    # Near-duplicates are found on whole photos: crops of different cups look alike.
+    groups = duplicate_groups(X_whole, float(ep["dup_cosine"]))
     n_groups = len(np.unique(groups))
     print(f"{len(df)} photos: {n_good} good (score >= {ep['good_threshold']}), {n_bad} not; "
-          f"{n_groups} groups after merging near-duplicates (cosine >= {ep['dup_cosine']}).")
+          f"{n_groups} groups after merging near-duplicates (cosine >= {ep['dup_cosine']}).{crop_note(how)}")
     Cs = [float(c) for c in cfg["grids"]["logreg_C"]]
     outer, inner = int(ep["outer_folds"]), int(ep["inner_folds"])
     per_class = [len(np.unique(groups[y == c])) for c in (0, 1)]
@@ -316,10 +375,11 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
          "chance": float(null.mean()) if len(null) else nan, "p_value": p_value},
     ])
     tables = cfg_path(cfg, "tables_dir")
-    _atomic_write_csv(table.round(4), tables / "X1_external_good.csv")
+    _atomic_write_csv(table.round(4), tables / f"X1_external_good{sfx}.csv")
     oof = df[["dev_id", "score", "good"]].assign(group=groups, p_good=mean_prob.round(4),
                                                  pred=(mean_prob >= 0.5).astype(int))
-    _atomic_write_csv(oof, tables / "X1_external_oof.csv")
+    oof = oof.assign(input=how)
+    _atomic_write_csv(oof, tables / f"X1_external_oof{sfx}.csv")
 
     final = make_search(Cs, max(2, min(inner, n_groups)), seed)
     with warnings.catch_warnings():
@@ -329,9 +389,10 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
     models_dir.mkdir(parents=True, exist_ok=True)
     bundle = {"pipeline": final.best_estimator_, "embed_model": model_used,
               "rotations": [int(r) for r in embed_params(cfg)["rotations"]],
-              "good_threshold": int(ep["good_threshold"]), "input": "whole photo",
+              "good_threshold": int(ep["good_threshold"]), "input": "cup crop" if crop else "whole photo",
+              "crop": crop, "crop_key": crop_key(cfg) if crop else None,
               "created": dt.datetime.now().isoformat(timespec="seconds")}
-    joblib.dump(bundle, models_dir / "external_good.joblib")
+    joblib.dump(bundle, models_dir / f"external_good{sfx}.joblib")
 
     record = {
         "created": dt.datetime.now().isoformat(timespec="seconds"), "dataset": ep["name"],
@@ -347,9 +408,11 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
         "inputs_sha256": hashlib.sha256("".join(file_hash(Path(q)) for q in df["path"]).encode()
                                         + (folder / "SCORES.csv").read_bytes()).hexdigest(),
     }
-    out_json = cfg_path(cfg, "tables_dir").parent / "external_good.json"
+    record["input"] = "cup crop" if crop else "whole photo"
+    record["crops"] = pd.Series(how).value_counts().to_dict()
+    out_json = cfg_path(cfg, "tables_dir").parent / f"external_good{sfx}.json"
     out_json.write_text(json.dumps(_json_safe(record), indent=2, allow_nan=False) + "\n")
-    figure(oof, cfg_path(cfg, "figures_dir") / "X1_external.png", int(ep["good_threshold"]))
+    figure(oof, cfg_path(cfg, "figures_dir") / f"X1_external{sfx}.png", int(ep["good_threshold"]))
 
     b, a = table.iloc[0], table.iloc[1]
     print(f"Out-of-fold P(good) averaged over {ep['repeats']} repeats: balanced accuracy {b['estimate']:.3f} "
@@ -360,8 +423,8 @@ def run(cfg: dict[str, Any], quick: bool = False) -> int:
           f"Spearman with the 1-10 score {rho:.3f}.")
     print(f"Permutation test: balanced accuracy {observed:.3f} (mean of {k} repeats) vs shuffled labels "
           f"(mean {np.mean(null) if len(null) else nan:.3f}); p = {p_value:.3g} (n = {len(null)}).")
-    print(f"Wrote {tables / 'X1_external_good.csv'}, X1_external_oof.csv, figures/X1_external.png, "
-          f"{out_json.name} and models/external_good.joblib.")
+    print(f"Wrote {tables / f'X1_external_good{sfx}.csv'}, X1_external_oof{sfx}.csv, "
+          f"figures/X1_external{sfx}.png, {out_json.name} and models/external_good{sfx}.joblib.")
     return own_test(cfg, bundle)
 
 
@@ -421,8 +484,8 @@ def own_scores(cfg: dict[str, Any], ids: list[str]) -> tuple[pd.DataFrame, Path]
     return s.reset_index(drop=True), path
 
 
-def load_bundle(cfg: dict[str, Any]) -> dict[str, Any] | None:
-    path = cfg_path(cfg, "models_dir") / "external_good.joblib"
+def load_bundle(cfg: dict[str, Any], crop: bool = False) -> dict[str, Any] | None:
+    path = cfg_path(cfg, "models_dir") / f"external_good{'_crop' if crop else ''}.joblib"
     return joblib.load(path) if path.exists() else None
 
 
@@ -461,12 +524,13 @@ def score_sheets(cfg: dict[str, Any], s: pd.DataFrame, folder: Path) -> list[Pat
     return paths
 
 
-def clear_own_outputs(cfg: dict[str, Any]) -> None:
+def clear_own_outputs(cfg: dict[str, Any], sfx: str = "") -> None:
     """Remove earlier own-test results so stale numbers never sit next to a 'nothing to test' message."""
     tables = cfg_path(cfg, "tables_dir")
-    gone = [q for q in (tables / "X1_owntest.csv", tables / "X1_owntest_preds.csv",
-                        cfg_path(cfg, "figures_dir") / "X1_owntest.png",
-                        cfg_path(cfg, "figures_dir") / "X1_owntest_claude.png", tables.parent / "external_owntest.json")
+    gone = [q for q in (tables / f"X1_owntest{sfx}.csv", tables / f"X1_owntest{sfx}_preds.csv",
+                        cfg_path(cfg, "figures_dir") / f"X1_owntest{sfx}.png",
+                        cfg_path(cfg, "figures_dir") / f"X1_owntest{sfx}_claude.png",
+                        tables.parent / f"external_owntest{sfx}.json")
             if q.exists()]
     for q in gone:
         q.unlink()
@@ -526,11 +590,13 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
     mixed into the team's labels.
     """
     ep, seed = ext_params(cfg), int(cfg["seed"])
+    crop = bool(bundle.get("crop", False))
+    sfx = "_crop" if crop else ""
     folder = cfg_path(cfg, "own_test")
     photos = sorted(folder.glob("own_*.jpg")) if folder.exists() else []
     if not photos:
         print("Own test: no photos in data/own_test yet. Add them with: make owntest SRC=<folder of photos>")
-        clear_own_outputs(cfg)
+        clear_own_outputs(cfg, sfx)
         return 0
     try:
         s, scores_p = own_scores(cfg, [q.stem for q in photos])
@@ -547,11 +613,20 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
     if scored.empty:
         print(f"Own test: {len(s)} photo(s), none scored yet. Fill in score_A (and score_B) in {scores_p}, "
               "then run make test-ext.")
-        clear_own_outputs(cfg)
+        clear_own_outputs(cfg, sfx)
         return 0
     scored["path"] = [folder / f"{d}.jpg" for d in scored["dev_id"]]
-    X, used = embeddings(scored, folder, cfg)
+    X_whole, whole_used, _ = embeddings(scored, folder, cfg)
+    X, used, how = embeddings(scored, folder, cfg, crop) if crop else (X_whole, whole_used, ["whole"] * len(scored))
+    if used != whole_used:
+        print(f"ERROR: whole photos and crops were embedded with different models ({whole_used}, {used}); "
+              "delete the emb_*.npz caches and run again online.", file=sys.stderr)
+        return 1
     rotations = [int(r) for r in embed_params(cfg)["rotations"]]
+    if crop and bundle.get("crop_key") != crop_key(cfg):
+        print("ERROR: the crop settings (external.crop_min_confidence, geometry, preprocess) changed since the "
+              "model was trained. Run make train-ext ARGS=--crop again.", file=sys.stderr)
+        return 1
     if used != bundle["embed_model"] or rotations != bundle["rotations"]:
         print(f"ERROR: the model was trained on {bundle['embed_model']} embeddings (rotations {bundle['rotations']}) "
               f"but these are {used} (rotations {rotations}). Run make train-ext again.", file=sys.stderr)
@@ -559,7 +634,7 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
     thr = int(bundle["good_threshold"])
     prob = bundle["pipeline"].predict_proba(X)[:, 1]
     # Several shots of one cup are near-duplicates: the CI resamples cups (groups), not shots.
-    groups = duplicate_groups(X, float(ep["dup_cosine"]))  # over every scored photo, for the preds file only
+    groups = duplicate_groups(X_whole, float(ep["dup_cosine"]))  # over every scored photo, for the preds file only
 
     rows: list[dict[str, Any]] = []
     infos: dict[str, dict[str, Any]] = {}
@@ -567,29 +642,32 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
         mask = scored[src].notna().to_numpy()
         if mask.any():
             # Grouped on this source's photos only, so one rater's extra photos can't change another's CI.
-            g = duplicate_groups(X[mask], float(ep["dup_cosine"]))
+            g = duplicate_groups(X_whole[mask], float(ep["dup_cosine"]))
             r, infos[src] = evaluate(scored[src].to_numpy()[mask], prob[mask], g, thr, ep, seed)
             rows += [{"labels": src, **x} for x in r]
     rows += agreement_rows(scored["score_A"], scored["score_B"], thr, "team", "score_A vs score_B")
     rows += agreement_rows(scored["team"], scored["claude"], thr, "team vs claude", "team mean vs Claude")
     table = pd.DataFrame(rows, columns=["labels", "metric", "estimate", "ci_low", "ci_high", "n", "chance"])
     tables, figs = cfg_path(cfg, "tables_dir"), cfg_path(cfg, "figures_dir")
-    _atomic_write_csv(table.round(4), tables / "X1_owntest.csv")
+    _atomic_write_csv(table.round(4), tables / f"X1_owntest{sfx}.csv")
     pred = (prob >= 0.5).astype(int)
     keep = ["dev_id", "score_A", "score_B"] + (["score_claude"] if "score_claude" in scored.columns else [])
     preds = scored[keep].assign(team_score=scored["team"], group=groups, p_good=prob.round(4), pred=pred,
                                 good_team=(scored["team"] >= thr).astype("Int64").where(scored["team"].notna()),
                                 good_claude=(scored["claude"] >= thr).astype("Int64").where(scored["claude"].notna()))
-    _atomic_write_csv(preds, tables / "X1_owntest_preds.csv")
+    preds = preds.assign(input=how)
+    _atomic_write_csv(preds, tables / f"X1_owntest{sfx}_preds.csv")
     record = {"created": dt.datetime.now().isoformat(timespec="seconds"), "model_trained": bundle.get("created"),
               "n_photos": len(s), "good_threshold": thr, "embed_model": used,
               "labels": {k: {kk: v[kk] for kk in ("n", "n_good", "n_not", "n_groups")} for k, v in infos.items()},
               "metrics": {f"{r['labels']}: {r['metric']}": {k: r[k] for k in ("estimate", "ci_low", "ci_high", "n",
                                                                              "chance")} for r in rows}}
-    out_json = tables.parent / "external_owntest.json"
+    record["input"] = "cup crop" if crop else "whole photo"
+    record["crops"] = pd.Series(how).value_counts().to_dict()
+    out_json = tables.parent / f"external_owntest{sfx}.json"
     out_json.write_text(json.dumps(_json_safe(record), indent=2, allow_nan=False) + "\n")
-    for src, name, xlabel in (("team", "X1_owntest.png", "Your score (1-10; mean of raters)"),
-                              ("claude", "X1_owntest_claude.png", "Claude's score (1-10; AI rater)")):
+    for src, name, xlabel in (("team", f"X1_owntest{sfx}.png", "Your score (1-10; mean of raters)"),
+                              ("claude", f"X1_owntest{sfx}_claude.png", "Claude's score (1-10; AI rater)")):
         path = figs / name
         mask = scored[src].notna()
         if mask.any():
@@ -599,7 +677,8 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
             path.unlink()
 
     n_team = int(scored["team"].notna().sum())
-    print(f"Own test: {len(s)} photo(s); {n_team} scored by the team, {len(s) - n_team} not yet.")
+    print(f"Own test ({'cup crops' if crop else 'whole photos'}): {len(s)} photo(s); {n_team} scored by the team, "
+          f"{len(s) - n_team} not yet.{crop_note(how)}")
     for src, desc in LABEL_SOURCES:
         if src not in infos:
             continue
@@ -616,7 +695,7 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
             print(f"    NOTE: with {inf['n_groups']} distinct cups the CIs are wide; 20 or more is better.")
     if "team" not in infos:
         print("  The team hasn't scored yet: only Claude's (AI) scores were used. Fill in score_A / score_B.")
-    print(f"  Wrote {tables / 'X1_owntest.csv'}, X1_owntest_preds.csv, the figure(s) and {out_json.name}.")
+    print(f"  Wrote {tables / f'X1_owntest{sfx}.csv'}, X1_owntest{sfx}_preds.csv, the figure(s) and {out_json.name}.")
     return 0
 
 
@@ -625,7 +704,7 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
 # ---------------------------------------------------------------------------
 
 
-def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
+def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, own_only: bool = False) -> int:
     """Train on the Roboflow photos plus the team's own scored photos, and test by cross-validation.
 
     Own photos are labelled by the team only (mean of score_A and score_B; never
@@ -640,13 +719,19 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
     if quick:
         ep = {**ep, "repeats": 2, "permutations": 20, "perm_repeats": 1, "bootstrap_n": 200}
     thr = int(ep["good_threshold"])
+    sfx = "_crop" if crop else ""
+    base, rec_name, model_name = (("X3_own", "own_only", "own_good") if own_only
+                                  else ("X2_combined", "external_combined", "latte_good"))
     rf_folder = cfg_path(cfg, "dev_external") / ep["name"]
     own_folder = cfg_path(cfg, "own_test")
-    try:
-        rf = load_set(rf_folder, thr)
-    except FileNotFoundError as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        return 1
+    if own_only:
+        rf = pd.DataFrame(columns=["dev_id", "score", "good", "path"])
+    else:
+        try:
+            rf = load_set(rf_folder, thr)
+        except FileNotFoundError as e:
+            print(f"ERROR: {e}", file=sys.stderr)
+            return 1
     photos = sorted(own_folder.glob("own_*.jpg")) if own_folder.exists() else []
     if not photos:
         print("ERROR: no own photos in data/own_test. Add them with make owntest SRC=<folder>.", file=sys.stderr)
@@ -667,18 +752,28 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
         return 1
     own["path"] = [own_folder / f"{d}.jpg" for d in own["dev_id"]]
 
-    X_rf, used_rf = embeddings(rf, rf_folder, cfg)
-    X_own, used_own = embeddings(own, own_folder, cfg)
-    if used_rf != used_own:
-        print(f"ERROR: the two sets were embedded with different models ({used_rf}, {used_own}).", file=sys.stderr)
+    Xw_own, w_own, _ = embeddings(own, own_folder, cfg)
+    X_own, used_own, how_own = embeddings(own, own_folder, cfg, crop) if crop else (Xw_own, w_own,
+                                                                                ["whole"] * len(own))
+    if own_only:
+        Xw_rf, X_rf, used_rf, w_rf, how_rf = (np.empty((0, Xw_own.shape[1])), np.empty((0, X_own.shape[1])),
+                                              used_own, w_own, [])
+    else:
+        Xw_rf, w_rf, _ = embeddings(rf, rf_folder, cfg)
+        X_rf, used_rf, how_rf = embeddings(rf, rf_folder, cfg, crop) if crop else (Xw_rf, w_rf, ["whole"] * len(rf))
+    if len({used_rf, used_own, w_rf, w_own}) > 1:
+        print(f"ERROR: the photos were embedded with different models ({sorted({used_rf, used_own, w_rf, w_own})}); "
+              "delete the emb_*.npz caches and run again online.", file=sys.stderr)
         return 1
     df = pd.concat([rf.assign(source="roboflow")[["dev_id", "score", "good", "source"]],
                     own.assign(good=own_y, source="own")[["dev_id", "score", "good", "source"]]],
                    ignore_index=True)
     X = np.vstack([X_rf, X_own])
-    y = df["good"].to_numpy()
+    how = list(how_rf) + list(how_own)
+    y = df["good"].to_numpy().astype(int)
     src = df["source"].to_numpy()
-    groups = duplicate_groups(X, float(ep["dup_cosine"]))
+    # Near-duplicates are found on whole photos: crops of different cups look alike.
+    groups = duplicate_groups(np.vstack([Xw_rf, Xw_own]), float(ep["dup_cosine"]))
     outer, inner = int(ep["outer_folds"]), int(ep["inner_folds"])
     per_class = [len(np.unique(groups[y == c])) for c in (0, 1)]
     if min(per_class) < need:
@@ -687,7 +782,8 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
         return 1
     n_cups_own = len(np.unique(groups[src == "own"]))
     print(f"{len(df)} photos: {len(rf)} Roboflow + {len(own)} own ({n_cups_own} distinct cups; "
-          f"{int(own_y.sum())} good, {int(len(own_y) - own_y.sum())} not by the team's scores).")
+          f"{int(own_y.sum())} good, {int(len(own_y) - own_y.sum())} not by the team's scores); "
+          f"input: {'cup crops' if crop else 'whole photos'}.{crop_note(how)}")
     Cs = [float(c) for c in cfg["grids"]["logreg_C"]]
 
     probs, chosen = [], []
@@ -709,8 +805,9 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
                  "n": int(mask.sum()), "cups": len(np.unique(gg)), "chance": 0.5, "p_value": np.nan}
                 for m, k in (("balanced accuracy", "bal_acc"), ("ROC AUC", "auc"))]
 
-    rows = subset_rows("all", np.ones(len(y), bool)) + subset_rows("own", src == "own") + \
-        subset_rows("roboflow", src == "roboflow")
+    rows = subset_rows("own", src == "own") if own_only else (
+        subset_rows("all", np.ones(len(y), bool)) + subset_rows("own", src == "own")
+        + subset_rows("roboflow", src == "roboflow"))
 
     # Permutation test: labels shuffled between whole cups (near-duplicate groups) within each source, keeping
     # each source's class balance; the statistics are the mean balanced accuracy over the first k repeats,
@@ -730,7 +827,9 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
         null_own.append(float(np.mean([metrics(y_perm[own_m], q[own_m])["bal_acc"] for q in oofs])))
         if (i + 1) % 25 == 0:
             print(f"  permutations: {i + 1}/{ep['permutations']}", flush=True)
-    for name, obs, null in (("all", obs_all, np.asarray(null_all)), ("own", obs_own, np.asarray(null_own))):
+    tested = (("own", obs_own, np.asarray(null_own)),) if own_only else (
+        ("all", obs_all, np.asarray(null_all)), ("own", obs_own, np.asarray(null_own)))
+    for name, obs, null in tested:
         p_value = float((1 + np.sum(null >= obs)) / (1 + len(null))) if len(null) else np.nan
         rows.append({"photos": name, "metric": f"permutation test: balanced accuracy, mean of {k} repeats",
                      "estimate": obs, "ci_low": np.nan, "ci_high": np.nan, "per_repeat_mean": np.nan,
@@ -738,9 +837,9 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
                      "cups": np.nan, "chance": float(null.mean()) if len(null) else np.nan, "p_value": p_value})
     table = pd.DataFrame(rows)
     tables = cfg_path(cfg, "tables_dir")
-    _atomic_write_csv(table.round(4), tables / "X2_combined.csv")
-    oof = df.assign(group=groups, p_good=mean_prob.round(4), pred=(mean_prob >= 0.5).astype(int))
-    _atomic_write_csv(oof, tables / "X2_combined_oof.csv")
+    _atomic_write_csv(table.round(4), tables / f"{base}{sfx}.csv")
+    oof = df.assign(group=groups, input=how, p_good=mean_prob.round(4), pred=(mean_prob >= 0.5).astype(int))
+    _atomic_write_csv(oof, tables / f"{base}{sfx}_oof.csv")
 
     final = make_search(Cs, max(2, min(inner, len(np.unique(groups)))), seed)
     with warnings.catch_warnings():
@@ -750,8 +849,10 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
     models_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump({"pipeline": final.best_estimator_, "embed_model": used_rf,
                  "rotations": [int(r) for r in embed_params(cfg)["rotations"]], "good_threshold": thr,
-                 "input": "whole photo", "trained_on": "roboflow + own (team scores)",
-                 "created": dt.datetime.now().isoformat(timespec="seconds")}, models_dir / "latte_good.joblib")
+                 "input": "cup crop" if crop else "whole photo", "crop": crop,
+                 "crop_key": crop_key(cfg) if crop else None,
+                 "trained_on": "own (team scores)" if own_only else "roboflow + own (team scores)",
+                 "created": dt.datetime.now().isoformat(timespec="seconds")}, models_dir / f"{model_name}{sfx}.joblib")
     record = {"created": dt.datetime.now().isoformat(timespec="seconds"), "n_roboflow": len(rf), "n_own": len(own),
               "own_cups": n_cups_own, "n_groups": len(np.unique(groups)), "embed_model": used_rf,
               "good_threshold": thr, "own_labels": "mean of score_A and score_B (team only)",
@@ -761,10 +862,13 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
               "final_C": float(final.best_params_["clf__C"]), "seed": seed, "quick": quick,
               "metrics": {f"{r['photos']}: {r['metric']}": {kk: r[kk] for kk in ("estimate", "ci_low", "ci_high",
                                                                                 "p_value", "n")} for r in rows}}
-    out_json = tables.parent / "external_combined.json"
+    record["input"] = "cup crop" if crop else "whole photo"
+    record["crops"] = pd.Series(how).value_counts().to_dict()
+    record["trained_on"] = "own only" if own_only else "roboflow + own"
+    out_json = tables.parent / f"{rec_name}{sfx}.json"
     out_json.write_text(json.dumps(_json_safe(record), indent=2, allow_nan=False) + "\n")
     o = oof[oof["source"] == "own"]
-    figure(o[["score", "good", "p_good"]], cfg_path(cfg, "figures_dir") / "X2_combined_own.png", thr,
+    figure(o[["score", "good", "p_good"]], cfg_path(cfg, "figures_dir") / f"{base}{sfx}_own.png", thr,
            "Your score (1-10; mean of raters)")
 
     t = table.set_index(["photos", "metric"])
@@ -774,12 +878,12 @@ def run_combined(cfg: dict[str, Any], quick: bool = False) -> int:
             print(f"Cross-validated, {label}: balanced accuracy {b['estimate']:.3f} "
                   f"(95% CI {b['ci_low']:.3f}-{b['ci_high']:.3f}), ROC AUC {a['estimate']:.3f} "
                   f"(95% CI {a['ci_low']:.3f}-{a['ci_high']:.3f}); chance 0.5.")
-    for name, label in (("own", "your photos"), ("all", "all photos")):
+    for name, label in (("own", "your photos"),) + ((("all", "all photos"),) if not own_only else ()):
         r = t.loc[(name, f"permutation test: balanced accuracy, mean of {k} repeats")]
         print(f"Permutation test, {label}: {r['estimate']:.3f} vs shuffled {r['chance']:.3f}; "
               f"p = {r['p_value']:.3g} (n = {ep['permutations']}).")
-    print(f"Wrote {tables / 'X2_combined.csv'}, X2_combined_oof.csv, figures/X2_combined_own.png, "
-          f"{out_json.name} and models/latte_good.joblib.")
+    print(f"Wrote {tables / f'{base}{sfx}.csv'}, {base}{sfx}_oof.csv, figures/{base}{sfx}_own.png, "
+          f"{out_json.name} and models/{model_name}{sfx}.joblib.")
     return 0
 
 
@@ -821,6 +925,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--quick", action="store_true", help="2 repeats, 20 permutations (a fast check)")
+    ap.add_argument("--crop", action="store_true",
+                    help="use a crop of the cup's surface instead of the whole photo (outputs get a _crop suffix)")
+    ap.add_argument("--own-only", action="store_true",
+                    help="with --with-own: train and test on the team's own photos only (outputs X3_own*)")
     ap.add_argument("--with-own", action="store_true",
                     help="train on the Roboflow photos plus the team's scored own photos (make train-own)")
     ap.add_argument("--test-only", action="store_true",
@@ -828,14 +936,19 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     if args.test_only:
-        bundle = load_bundle(cfg)
+        bundle = load_bundle(cfg, args.crop)
         if bundle is None:
-            print("ERROR: no trained model (models/external_good.joblib). Run make train-ext first.", file=sys.stderr)
+            sfx = "_crop" if args.crop else ""
+            print(f"ERROR: no trained model (models/external_good{sfx}.joblib). Run make train-ext"
+                  f"{' ARGS=--crop' if args.crop else ''} first.", file=sys.stderr)
             return 1
         return own_test(cfg, bundle)
+    if args.own_only and not args.with_own:
+        print("ERROR: --own-only goes with --with-own (make train-own ARGS=--own-only).", file=sys.stderr)
+        return 1
     if args.with_own:
-        return run_combined(cfg, args.quick)
-    return run(cfg, args.quick)
+        return run_combined(cfg, args.quick, args.crop, args.own_only)
+    return run(cfg, args.quick, args.crop)
 
 
 if __name__ == "__main__":

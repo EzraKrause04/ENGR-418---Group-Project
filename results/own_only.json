@@ -1,0 +1,57 @@
+{
+  "created": "2026-12-02T23:28:55",
+  "n_roboflow": 0,
+  "n_own": 51,
+  "own_cups": 32,
+  "n_groups": 32,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "good_threshold": 6,
+  "own_labels": "mean of score_A and score_B (team only)",
+  "params": {
+    "outer_folds": 5,
+    "inner_folds": 3,
+    "repeats": 10,
+    "permutations": 100,
+    "perm_repeats": 3,
+    "dup_cosine": 0.93,
+    "bootstrap_n": 2000
+  },
+  "C_chosen_counts": {
+    "0.01": 29,
+    "0.1": 6,
+    "1.0": 5,
+    "10.0": 5,
+    "100.0": 5
+  },
+  "final_C": 0.1,
+  "seed": 42,
+  "quick": false,
+  "metrics": {
+    "own: balanced accuracy": {
+      "estimate": 0.5147058823529412,
+      "ci_low": 0.375,
+      "ci_high": 0.6499999999999999,
+      "p_value": null,
+      "n": 51
+    },
+    "own: ROC AUC": {
+      "estimate": 0.6193771626297578,
+      "ci_low": 0.4417217438758186,
+      "ci_high": 0.783803571428571,
+      "p_value": null,
+      "n": 51
+    },
+    "own: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.5882352941176471,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.21782178217821782,
+      "n": 51
+    }
+  },
+  "input": "whole photo",
+  "crops": {
+    "whole": 51
+  },
+  "trained_on": "own only"
+}

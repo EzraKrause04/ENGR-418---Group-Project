@@ -1,0 +1,93 @@
+{
+  "created": "2026-12-02T23:37:17",
+  "n_roboflow": 72,
+  "n_own": 51,
+  "own_cups": 32,
+  "n_groups": 101,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "good_threshold": 6,
+  "own_labels": "mean of score_A and score_B (team only)",
+  "params": {
+    "outer_folds": 5,
+    "inner_folds": 3,
+    "repeats": 10,
+    "permutations": 100,
+    "perm_repeats": 3,
+    "dup_cosine": 0.93,
+    "bootstrap_n": 2000
+  },
+  "C_chosen_counts": {
+    "0.01": 16,
+    "0.1": 12,
+    "1.0": 4,
+    "10.0": 8,
+    "100.0": 10
+  },
+  "final_C": 0.01,
+  "seed": 42,
+  "quick": false,
+  "metrics": {
+    "all: balanced accuracy": {
+      "estimate": 0.5543478260869565,
+      "ci_low": 0.4623336278669082,
+      "ci_high": 0.6556684381244751,
+      "p_value": null,
+      "n": 123
+    },
+    "all: ROC AUC": {
+      "estimate": 0.6014492753623188,
+      "ci_low": 0.4884539430735083,
+      "ci_high": 0.7128392661107608,
+      "p_value": null,
+      "n": 123
+    },
+    "own: balanced accuracy": {
+      "estimate": 0.5735294117647058,
+      "ci_low": 0.40623558413101146,
+      "ci_high": 0.7442479897660818,
+      "p_value": null,
+      "n": 51
+    },
+    "own: ROC AUC": {
+      "estimate": 0.5986159169550173,
+      "ci_low": 0.3930537280701754,
+      "ci_high": 0.787465412994466,
+      "p_value": null,
+      "n": 51
+    },
+    "roboflow: balanced accuracy": {
+      "estimate": 0.5281853281853282,
+      "ci_low": 0.41176194161875274,
+      "ci_high": 0.6441535285285285,
+      "p_value": null,
+      "n": 72
+    },
+    "roboflow: ROC AUC": {
+      "estimate": 0.5683397683397684,
+      "ci_low": 0.43819359756097565,
+      "ci_high": 0.6998686151576616,
+      "p_value": null,
+      "n": 72
+    },
+    "all: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.5307300053676866,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.38613861386138615,
+      "n": 123
+    },
+    "own: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.5147058823529412,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.39603960396039606,
+      "n": 51
+    }
+  },
+  "input": "cup crop",
+  "crops": {
+    "rim": 88,
+    "centre": 35
+  },
+  "trained_on": "roboflow + own"
+}

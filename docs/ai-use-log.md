@@ -490,3 +490,24 @@ anything it can't know (especially "Changed by hand").
   - A likely cause is that the two label sets define "good" differently (the Roboflow scores vs Rater A's heart-only judgement).
 - **Files created or changed:** `labels/own_test_scores.csv`, `results/tables/X1_owntest*.csv`, `results/tables/X2_combined*.csv`, `results/figures/X1_owntest.png`, `results/figures/X2_combined_own.png`, `results/external_owntest.json`, `results/external_combined.json`.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-03: Cup crops and own-photos-only training
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** the student chose "Yes, crop and retrain". Claude Code added two options to `scripts/train_external.py`:
+  - `--crop` for every mode. The model sees a 512 px crop of the cup's surface instead of the whole photo: the automatically detected rim if its edge support is at least `external.crop_min_confidence` = 0.3, otherwise a central disk of radius 40% of the shorter side. The 0.3 cut-off was picked from a visual check of crops on both photo sets: circles down to about 0.3 framed the cup well, and near-zero ones didn't. Near-duplicate groups still come from whole-photo embeddings. Crop outputs, caches and models get a `_crop` suffix, and caches and models record a hash of the crop settings.
+  - `--own-only` (with `--with-own`), which trains and tests on the team's scored photos alone, so the labels follow one definition of "good".
+  - Crops: on the own photos 50 of 51 come from the rim; on the Roboflow photos 38 of 72 come from the rim and 34 are central disks.
+- **Key prompts (summary):** "Yes, crop and retrain".
+- **Results (labels: Roboflow scores for Roboflow photos, Rater A's scores for own photos; CIs are 95%):**
+  - Roboflow only, crops, cross-validated on Roboflow: balanced accuracy 0.681 (0.568–0.788), AUC 0.720 (0.598–0.828), permutation p = 0.0099. Whole photos gave 0.611 and 0.679.
+  - That model tested on the own photos (held out, Rater A's labels): AUC 0.230 (0.100–0.402), still below chance. Against Claude's scores: AUC 0.549.
+  - Roboflow + own photos, crops, cross-validated by cup, on own photos: AUC 0.599 (0.393–0.787), p = 0.396.
+  - Own photos only, crops: balanced accuracy 0.647 (0.486–0.790), AUC 0.696 (0.518–0.835), permutation p = 0.0594. Whole photos gave AUC 0.619, p = 0.218.
+  - The results are deterministic: a rerun after the review fixes reproduced every number.
+- **Verification:** tests for crop mode, own-only mode and the crop-settings guard. An independent review (1 reviewer, 1 skeptic per finding) confirmed 3 problems, all fixed:
+  - the crop cache didn't record the crop settings, so changing them would have reused stale crops;
+  - the whole-photo and crop embedding models weren't checked against each other;
+  - the help text didn't describe the new modes.
+- **Files created or changed:** `scripts/train_external.py`, `configs/default.yaml`, `tests/test_train_external.py`, `README.md`, `CLAUDE.md`, `results/tables/X1_external_*_crop.csv`, `X1_owntest_crop*.csv`, `X2_combined_crop*.csv`, `X3_own*.csv`, the matching figures and JSON records.
+- **Changed by hand afterwards:** _(student to fill in)_

@@ -1,0 +1,85 @@
+{
+  "created": "2026-12-02T23:34:47",
+  "dataset": "latte-art-hearts",
+  "source": "https://universe.roboflow.com/home-r23oa/latte-art-hearts (CC BY 4.0)",
+  "n": 72,
+  "n_good": 37,
+  "n_not": 35,
+  "n_groups": 69,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "params": {
+    "good_threshold": 6,
+    "outer_folds": 5,
+    "inner_folds": 3,
+    "repeats": 10,
+    "permutations": 100,
+    "perm_repeats": 3,
+    "dup_cosine": 0.93,
+    "bootstrap_n": 2000
+  },
+  "logreg_C_grid": [
+    0.01,
+    0.1,
+    1.0,
+    10.0,
+    100.0
+  ],
+  "C_chosen_counts": {
+    "0.01": 24,
+    "0.1": 14,
+    "1.0": 8,
+    "10.0": 1,
+    "100.0": 3
+  },
+  "final_C": 0.01,
+  "seed": 42,
+  "quick": false,
+  "metrics": {
+    "balanced accuracy": {
+      "estimate": 0.6806949806949807,
+      "ci_low": 0.5679556063925134,
+      "ci_high": 0.7880771169354837,
+      "per_repeat_mean": 0.6522779922779922,
+      "per_repeat_sd": 0.025164215875939575,
+      "chance": 0.5,
+      "p_value": null
+    },
+    "ROC AUC": {
+      "estimate": 0.7204633204633204,
+      "ci_low": 0.5977561090225564,
+      "ci_high": 0.8278225895621406,
+      "per_repeat_mean": 0.6925096525096525,
+      "per_repeat_sd": 0.01643657353883797,
+      "chance": 0.5,
+      "p_value": null
+    },
+    "Spearman(P(good), score)": {
+      "estimate": 0.4500560860198325,
+      "ci_low": null,
+      "ci_high": null,
+      "per_repeat_mean": null,
+      "per_repeat_sd": null,
+      "chance": 0.0,
+      "p_value": null
+    },
+    "permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.6571428571428571,
+      "ci_low": null,
+      "ci_high": null,
+      "per_repeat_mean": null,
+      "per_repeat_sd": null,
+      "chance": 0.48588803088803084,
+      "p_value": 0.009900990099009901
+    }
+  },
+  "null_bal_acc": {
+    "mean": 0.48588803088803084,
+    "q95": 0.574079794079794
+  },
+  "inputs_sha256": "6306ee5d13a792292c8a81d2a859588752f1045d202a69512e9f089528874c33",
+  "input": "cup crop",
+  "crops": {
+    "rim": 38,
+    "centre": 34
+  }
+}

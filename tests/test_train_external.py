@@ -117,7 +117,7 @@ def test_embedding_cache_never_mixes_models(project, cfg):
     tag = "resnet18_random_rot0"
     np.savez(folder / f"emb_{tag}.npz", hashes=np.array(sorted(hashes[:3])), emb=np.ones((3, 2048), np.float32),
              model=np.array("resnet50.tv_in1k"))  # 3 of 4 photos, from the fallback
-    X, used = mod.embeddings(df, folder, cfg)
+    X, used, how = mod.embeddings(df, folder, cfg)
     assert used == "resnet18" and X.shape == (4, 512)
     with np.load(folder / f"emb_{tag}.npz") as z:
         assert str(z["model"]) == "resnet18" and z["emb"].shape == (4, 512)
@@ -316,3 +316,47 @@ def test_permute_by_group_moves_whole_groups():
     mask = np.array([True] * 6 + [False] * 3)
     p = mod.permute_by_group(y, groups, rng, mask=mask)
     assert (p[~mask] == y[~mask]).all()
+
+
+def test_crop_mode_and_own_only(project, cfg, tmp_path):
+    small_config(project)
+    fake_set(cfg)
+    r = run_script("scripts/train_external.py", project, "--crop")
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "Cup crops:" in r.stdout
+    tables, models = cfg_path(cfg, "tables_dir"), cfg_path(cfg, "models_dir")
+    assert (tables / "X1_external_good_crop.csv").exists() and (models / "external_good_crop.joblib").exists()
+    assert not (tables / "X1_external_good.csv").exists()          # whole-photo outputs untouched
+    oof = pd.read_csv(tables / "X1_external_oof_crop.csv")
+    assert set(oof["input"]) <= {"rim", "centre"}
+    import joblib
+    assert joblib.load(models / "external_good_crop.joblib")["crop"] is True
+
+    assert run_script("scripts/import_dev.py", project, "--own", str(own_photos(tmp_path, 12))).returncode == 0
+    run_script("scripts/train_external.py", project, "--test-only", "--crop")
+    scores_p = cfg_path(cfg, "own_test_scores")
+    s = pd.read_csv(scores_p, dtype=str, keep_default_na=False)
+    s["score_A"] = ["8", "3", "9", "2", "7", "4", "8", "2", "9", "3", "7", "1"]
+    s.to_csv(scores_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--test-only", "--crop")
+    assert r.returncode == 0, r.stderr
+    assert "Own test (cup crops)" in r.stdout and (tables / "X1_owntest_crop.csv").exists()
+    r = run_script("scripts/train_external.py", project, "--test-only")
+    assert r.returncode == 1 and "make train-ext first" in r.stderr  # no whole-photo model was trained
+
+    p = project / "configs" / "default.yaml"
+    c = yaml.safe_load(p.read_text())
+    c["external"]["outer_folds"] = 2                                # 12 photos: 6 good, 6 not
+    p.write_text(yaml.safe_dump(c))
+    r = run_script("scripts/train_external.py", project, "--with-own", "--own-only", "--crop")
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "0 Roboflow + 12 own" in r.stdout
+    t = pd.read_csv(tables / "X3_own_crop.csv")
+    assert set(t["photos"]) == {"own"} and (models / "own_good_crop.joblib").exists()
+    r = run_script("scripts/train_external.py", project, "--own-only")
+    assert r.returncode == 1 and "--with-own" in r.stderr
+    c = yaml.safe_load(p.read_text())
+    c["external"]["crop_min_confidence"] = 0.9                     # crop settings changed after training
+    p.write_text(yaml.safe_dump(c))
+    r = run_script("scripts/train_external.py", project, "--test-only", "--crop")
+    assert r.returncode == 1 and "crop settings" in r.stderr

@@ -1,0 +1,98 @@
+{
+  "created": "2026-12-02T23:35:17",
+  "model_trained": "2026-12-02T23:34:47",
+  "n_photos": 51,
+  "good_threshold": 6,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "labels": {
+    "team": {
+      "n": 51,
+      "n_good": 17,
+      "n_not": 34,
+      "n_groups": 32
+    },
+    "claude": {
+      "n": 51,
+      "n_good": 32,
+      "n_not": 19,
+      "n_groups": 32
+    }
+  },
+  "metrics": {
+    "team: balanced accuracy": {
+      "estimate": 0.2647058823529412,
+      "ci_low": 0.14761759581881534,
+      "ci_high": 0.4019984442640692,
+      "n": 51,
+      "chance": 0.5
+    },
+    "team: ROC AUC": {
+      "estimate": 0.23010380622837373,
+      "ci_low": 0.09976960920177384,
+      "ci_high": 0.40212301587301585,
+      "n": 51,
+      "chance": 0.5
+    },
+    "team: accuracy": {
+      "estimate": 0.29411764705882354,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.6666666666666666
+    },
+    "team: Spearman(P(good), score)": {
+      "estimate": -0.4527828800883463,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
+    "claude: balanced accuracy": {
+      "estimate": 0.513157894736842,
+      "ci_low": 0.34496474358974355,
+      "ci_high": 0.68892094017094,
+      "n": 51,
+      "chance": 0.5
+    },
+    "claude: ROC AUC": {
+      "estimate": 0.549342105263158,
+      "ci_low": 0.32136069340016704,
+      "ci_high": 0.7887107361372067,
+      "n": 51,
+      "chance": 0.5
+    },
+    "claude: accuracy": {
+      "estimate": 0.5098039215686274,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.6274509803921569
+    },
+    "claude: Spearman(P(good), score)": {
+      "estimate": 0.15692620938871116,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
+    "team vs claude: team mean vs Claude: Spearman": {
+      "estimate": 0.13278075469968423,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
+    "team vs claude: team mean vs Claude: same good / not-good call": {
+      "estimate": 0.47058823529411764,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": null
+    }
+  },
+  "input": "cup crop",
+  "crops": {
+    "rim": 50,
+    "centre": 1
+  }
+}
