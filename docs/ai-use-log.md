@@ -475,3 +475,18 @@ anything it can't know (especially "Changed by hand").
 - **Rerun of `make train-ext` with the corrected permutation test:** the estimates are unchanged (balanced accuracy 0.611, AUC 0.679). Permutation p = 0.0099 (0 of 100 shuffles reached the observed 0.616; null mean 0.491). The earlier run gave 0.0495, so with 100 shuffles the p-value is only resolved to roughly 0.01–0.05.
 - **Files created or changed:** `scripts/train_external.py`, `scripts/import_dev.py`, `tests/test_train_external.py`, `Makefile`, `.gitignore`, `README.md`, `docs/rater-b-guide.md`, `CLAUDE.md`, `results/tables/X1_external_good.csv`, `results/external_good.json`, `results/figures/X1_external.png`, `results/external_owntest.json`.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-02: Results with Rater A's scores
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Task:** Rater A scored the 51 own photos in a blind sheet (`labels/score_A_sheet.csv`, without Claude's column). Claude Code merged the scores into `labels/own_test_scores.csv` and committed them (0c8cf4d) before running anything. It then ran `make test-ext` and `make train-own`.
+- **Held-out test (`make test-ext`, Roboflow-only model, labelled by Rater A):** 51 photos from 32 cups; 17 good and 34 not. Balanced accuracy 0.250 (95% CI 0.138–0.393), ROC AUC 0.240 (0.096–0.407), Spearman −0.35. That is below chance. Rater A vs Claude: Spearman 0.13, same good/not-good call on 47% of photos.
+  - Breakdown by design (Claude's design notes): Rater A gave non-heart designs low scores (dog 1.0, swan 1.7, rosetta 2.6, tulip 2.8, against 4.3 for hearts), and the model rates almost all of them good (mean P(good) 0.88).
+  - On hearts only (26 photos) the model is still inverted (AUC 0.13, Spearman −0.66). A likely cause is that whole-photo embeddings respond to the background, the cup and the framing more than to the latte art.
+- **Combined training (`make train-own`, 72 Roboflow + 51 own photos):** cross-validated by cup, with no signal anywhere:
+  - own photos: balanced accuracy 0.471 (CI 0.323–0.619), AUC 0.452, permutation p = 0.475;
+  - all photos: balanced accuracy 0.515, AUC 0.527, p = 0.455;
+  - Roboflow photos: AUC 0.541 (it was 0.679 when trained alone).
+  - A likely cause is that the two label sets define "good" differently (the Roboflow scores vs Rater A's heart-only judgement).
+- **Files created or changed:** `labels/own_test_scores.csv`, `results/tables/X1_owntest*.csv`, `results/tables/X2_combined*.csv`, `results/figures/X1_owntest.png`, `results/figures/X2_combined_own.png`, `results/external_owntest.json`, `results/external_combined.json`.
+- **Changed by hand afterwards:** _(student to fill in)_

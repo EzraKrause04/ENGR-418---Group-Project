@@ -1,0 +1,87 @@
+{
+  "created": "2026-12-02T23:04:58",
+  "n_roboflow": 72,
+  "n_own": 51,
+  "own_cups": 32,
+  "n_groups": 101,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "good_threshold": 6,
+  "own_labels": "mean of score_A and score_B (team only)",
+  "params": {
+    "outer_folds": 5,
+    "inner_folds": 3,
+    "repeats": 10,
+    "permutations": 100,
+    "perm_repeats": 3,
+    "dup_cosine": 0.93,
+    "bootstrap_n": 2000
+  },
+  "C_chosen_counts": {
+    "0.01": 17,
+    "0.1": 16,
+    "1.0": 8,
+    "10.0": 5,
+    "100.0": 4
+  },
+  "final_C": 1.0,
+  "seed": 42,
+  "quick": false,
+  "metrics": {
+    "all: balanced accuracy": {
+      "estimate": 0.5148953301127215,
+      "ci_low": 0.4222840136054422,
+      "ci_high": 0.6113278412254158,
+      "p_value": null,
+      "n": 123
+    },
+    "all: ROC AUC": {
+      "estimate": 0.5271068169618894,
+      "ci_low": 0.41434332659686696,
+      "ci_high": 0.6406238524406628,
+      "p_value": null,
+      "n": 123
+    },
+    "own: balanced accuracy": {
+      "estimate": 0.47058823529411764,
+      "ci_low": 0.3230745341614906,
+      "ci_high": 0.6188852813852813,
+      "p_value": null,
+      "n": 51
+    },
+    "own: ROC AUC": {
+      "estimate": 0.4515570934256055,
+      "ci_low": 0.2573963708290334,
+      "ci_high": 0.6416675101214574,
+      "p_value": null,
+      "n": 51
+    },
+    "roboflow: balanced accuracy": {
+      "estimate": 0.5258687258687259,
+      "ci_low": 0.4166461412151067,
+      "ci_high": 0.6393167701863351,
+      "p_value": null,
+      "n": 72
+    },
+    "roboflow: ROC AUC": {
+      "estimate": 0.5413127413127413,
+      "ci_low": 0.4093378607809848,
+      "ci_high": 0.6774488636363636,
+      "p_value": null,
+      "n": 72
+    },
+    "all: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.5198604401502952,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.45544554455445546,
+      "n": 123
+    },
+    "own: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.4901960784313726,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.4752475247524752,
+      "n": 51
+    }
+  }
+}
