@@ -19,6 +19,13 @@ and says that no trained model exists yet. Example photos must be team-owned.
 By default they are the first usable ingested cups, which the final models
 were fitted on, and the page says so. Use ``--examples`` for held-out team photos.
 
+With the good / not-good model (``models/own_good_crop.joblib``, from
+``make train-own ARGS="--own-only --crop"``) the page also shows that model's
+verdict ("Leans good" / "Leans not good"), its score, the crop it saw, and its
+cross-validated AUC. It warns when the photo is (nearly) one the model was
+trained on, because then the answer is not a test. ``--good-model NAME`` picks
+another bundle in models/, ``--no-good`` turns it off.
+
 Privacy: the server listens on 127.0.0.1 only. Gradio keeps uploads in its
 temporary folder, and this app asks it to delete them after 10 minutes. Uploads
 are processed like ``make ingest`` (EXIF is applied, then dropped) and never
@@ -42,6 +49,7 @@ import numpy as np  # noqa: E402
 from PIL import UnidentifiedImageError  # noqa: E402
 
 from latte.feedback import load_bundle, score_error_text  # noqa: E402
+from latte.goodmodel import DEFAULT_GOOD_MODEL, GoodResult, GoodScorer, ModelUnavailable  # noqa: E402
 from latte.inference import Analysis, Embedder, analyse  # noqa: E402
 from latte.io import DEFAULT_CONFIG, cfg_path, cup_sort_key, load_config  # noqa: E402
 from latte.labels import available_cups  # noqa: E402
@@ -64,6 +72,35 @@ SUBTITLE = "Score a latte-art heart from one photo and get the two most useful f
 HONESTY = ("Scores are model estimates with their typical error (±). Fixes and the milk diagnosis name "
            "<i>likely</i> causes, never certain ones; the diagnosis is only shown when the model was reliable "
            "in cross-validation.")
+
+
+# What the page says about the good / not-good model. The team decides this wording (brief section 11).
+GOOD_HONESTY = ("The score ranks cups; it is not a probability. In cross-validation the model mostly told hearts "
+                "from other designs, and it has not been shown to judge how good a heart is.")
+
+
+def render_good(res: GoodResult, scorer: GoodScorer) -> str:
+    """HTML card for the good / not-good model's answer."""
+    verdict = "Leans good" if res.good else "Leans not good"
+    where = {"rim": "cup found from its rim", "centre": "rim not found, so the centre of the photo was used",
+             "whole": "whole photo"}.get(res.how, res.how)
+    out = (f"<div class='lc-score'>{verdict}</div>"
+           f"<div class='lc-sub'>model score {res.p_good:.2f} (good if 0.50 or more) · {html.escape(where)}</div>")
+    if res.seen is not None and res.seen.is_training(scorer.cfg):
+        sim = max(res.seen.whole, res.seen.crop or 0.0)
+        out += (f"<p class='lc-warn'>⚠️ This photo is (nearly) one the model was trained on "
+                f"(similarity {sim:.3f} to {html.escape(res.seen.nearest_id)}), so this answer is not a test.</p>")
+    elif res.seen_error:
+        out += (f"<p class='lc-warn'>⚠️ Couldn't check whether this photo is one the model was trained on: "
+                f"{html.escape(res.seen_error)}</p>")
+    cv = scorer.cv_summary()
+    if cv and cv.get("auc") is not None:
+        lo, hi = cv["auc_ci"]
+        out += (f"<p class='lc-muted'>Cross-validated on {cv['photos']} photos of {cv['cups']} of our cups: "
+                f"ROC AUC {cv['auc']:.2f} (95% CI {lo:.2f}–{hi:.2f}); 0.5 is chance.</p>")
+    else:
+        out += "<p class='lc-muted'>No cross-validation results were found for this exact model.</p>"
+    return out + f"<p class='lc-muted'>{html.escape(GOOD_HONESTY)}</p>"
 
 
 def examples(cfg: dict[str, Any], given: list[str] | None, n: int = 4) -> tuple[list[str], str]:
@@ -119,24 +156,36 @@ def render(an: Analysis) -> tuple[str, str, str, str]:
 
 
 def build_ui(cfg: dict[str, Any], bundle: dict[str, Any] | None, example_paths: list[str],
-             example_label: str = "Example cups (team photos)", embedder: Embedder | None = None) -> gr.Blocks:
+             example_label: str = "Example cups (team photos)", embedder: Embedder | None = None,
+             good: GoodScorer | None = None) -> gr.Blocks:
     embedder = embedder or Embedder(cfg, bundle)
+    empty = (None, None, "", "", "", "") + ((None, "") if good is not None else ())
 
     def run(path: str | None):
         if not path:
             gr.Warning("Upload a photo or take one with the webcam first.")
-            return None, None, "", "", "", ""
+            return empty
         try:
             an = analyse(path, cfg, bundle, embedder)
         except (UnidentifiedImageError, OSError, SyntaxError) as err:  # not an image, or a truncated one
             gr.Warning(f"Couldn't read this photo ({type(err).__name__}). Try a JPEG or PNG.")
-            return None, None, "", "", "", ""
+            return empty
         except Exception:  # a bug: say so plainly in the page, full traceback in the console
             traceback.print_exc()
             gr.Warning("Something went wrong analysing this photo; the details are in the terminal running make demo.")
-            return None, None, "", "", "", ""
+            return empty
         score, fixes, milk, detail = render(an)
-        return an.photo_overlay, an.crop_overlay, score, fixes, milk, detail
+        if good is None:
+            return an.photo_overlay, an.crop_overlay, score, fixes, milk, detail
+        if bundle is None:
+            score = ""  # no Overall-score model: the good / not-good card is the answer
+        try:
+            res = good.score(an.photo)
+            return an.photo_overlay, an.crop_overlay, score, fixes, milk, detail, res.crop, render_good(res, good)
+        except Exception as err:
+            traceback.print_exc()
+            msg = f"<p class='lc-warn'>⚠️ The good / not-good model failed: {html.escape(type(err).__name__)}.</p>"
+            return an.photo_overlay, an.crop_overlay, score, fixes, milk, detail, None, msg
 
     with gr.Blocks(title=TITLE, analytics_enabled=False, delete_cache=(600, 600)) as ui:
         gr.Markdown(f"# ☕ {TITLE}\n{SUBTITLE}")
@@ -151,6 +200,11 @@ def build_ui(cfg: dict[str, Any], bundle: dict[str, Any] | None, example_paths: 
                 with gr.Row():
                     found = gr.Image(label="Cup found", interactive=False, height=300, buttons=["fullscreen"])
                     surface = gr.Image(label="Pattern analysed", interactive=False, height=300, buttons=["fullscreen"])
+                if good is not None:
+                    with gr.Row():
+                        good_card = gr.HTML(elem_classes=["lc-card"])
+                        good_crop = gr.Image(label="What the good / not-good model saw", interactive=False,
+                                             height=240, buttons=["fullscreen"])
                 score = gr.HTML(elem_classes=["lc-card"])
                 with gr.Row(equal_height=True):
                     fixes = gr.HTML()
@@ -158,6 +212,8 @@ def build_ui(cfg: dict[str, Any], bundle: dict[str, Any] | None, example_paths: 
                 with gr.Accordion("Details", open=False):
                     details = gr.HTML()
         outs = [found, surface, score, fixes, milk, details]
+        if good is not None:
+            outs += [good_crop, good_card]
         go.click(run, [photo], outs)
         photo.upload(run, [photo], outs)
     return ui
@@ -168,6 +224,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--port", type=int, default=7863)
     ap.add_argument("--examples", nargs="*", help="team-owned example photos (default: the first usable ingested cups)")
+    ap.add_argument("--good-model", default=DEFAULT_GOOD_MODEL,
+                    help=f"good / not-good bundle in models/ (default {DEFAULT_GOOD_MODEL})")
+    ap.add_argument("--no-good", action="store_true", help="don't show the good / not-good model")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     try:
@@ -186,8 +245,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ERROR: the score/milk models need embeddings from {model}, which can't be loaded "
                   f"({type(err).__name__}). Run `python -m latte.embed --fetch` while online.", file=sys.stderr)
             return 1
+    good = None
+    if not args.no_good:
+        try:
+            good = GoodScorer(cfg, args.good_model)
+            good.warm()
+            print(f"Loaded the good / not-good model {good.path.name} ({good.sha[:12]}).")
+        except ModelUnavailable as err:
+            print(f"NOTE: no good / not-good model: {err}")
+            good = None
     paths, label = examples(cfg, args.examples)
-    ui = build_ui(cfg, bundle, paths, label, embedder)
+    ui = build_ui(cfg, bundle, paths, label, embedder, good)
     ui.launch(server_name="127.0.0.1", server_port=args.port, css=CSS, theme=gr.themes.Soft(), footer_links=[])
     return 0
 

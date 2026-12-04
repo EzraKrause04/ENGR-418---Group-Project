@@ -511,3 +511,40 @@ anything it can't know (especially "Changed by hand").
   - the help text didn't describe the new modes.
 - **Files created or changed:** `scripts/train_external.py`, `configs/default.yaml`, `tests/test_train_external.py`, `README.md`, `CLAUDE.md`, `results/tables/X1_external_*_crop.csv`, `X1_owntest_crop*.csv`, `X2_combined_crop*.csv`, `X3_own*.csv`, the matching figures and JSON records.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+### 2026-12-04: How good is the model, the field test and the demo
+- **At the keyboard:** Rater A
+- **Tool:** Claude Code (Claude Opus 5.5), with multi-agent workflows (ultracode)
+- **Key prompts (summary):** "what's next, how good is the model"; "once you're done that, let's test realworld application".
+- **Model check (analysis only, nothing in the repo changed):** five parallel analyses of the own-only crop model, then a skeptic that re-ran the headline numbers. Scripts and outputs are in Claude's scratch folder, not the repo.
+  - The headline numbers reproduce exactly (AUC 0.696, 95% CI 0.518–0.835; balanced accuracy 0.647), and no leakage was found.
+  - Across 5 fold-seed blocks AUC is 0.66–0.71, and across 11 model variants 0.65–0.77. About 6 configurations have been scored on the same 51 photos, so a family-wise permutation p is 0.13–0.18 rather than 0.059.
+  - Among heart photos only (26 photos, 17 cups) AUC is 0.595 (CI 0.35–0.83, p 0.33). A rule that ignores the image and calls every heart good gets AUC 0.647. Design-stratified AUC is 0.631. The design tags used for these splits are Claude's (`labels/own_test_claude.csv`), used only as a covariate.
+  - In 4 of the 14 cups with repeat shots, near-identical shots (cosine 0.985–0.998) have opposite good / not-good labels.
+  - Learning curve: the mean AUC flattens after about 16 cups; among hearts it is flat.
+  - The scores are poorly calibrated (Brier 0.232 against 0.222 for a constant); a tuned cut-off did not beat 0.5 on held-out cups.
+  - Audit of what is left against the brief: a checklist of student-only, shared and Claude tasks, and the places where the work now departs from the brief (sections 6.6, 6.1–6.4, 7, 10, 13, 16).
+- **Code:**
+  - `src/latte/goodmodel.py` (new): `GoodScorer` applies a saved good / not-good bundle to one photo through exactly the training steps, using the model's own network and never a fallback. It checks the crop settings and rotations, and checks whether a photo is a training photo, on both the whole photo and the cup crop. `ext_params`, `crop_key` and `cup_crop` moved here from `scripts/train_external.py`, which imports them.
+  - `scripts/train_external.py`: `own_scores` and `score_sheets` take an optional file and folder. Each model and its JSON record now share one timestamp; the record stores the model's SHA-256, and own-trained bundles list the SHA-256 of the photos they were trained on.
+  - `scripts/field_test.py` and `make field` (new): the frozen-model field test on new cups (protocol in the script's docstring and the README).
+  - `app/demo.py`: a good / not-good card, the crop the model saw, the cross-validated AUC, and a warning when the photo is (nearly) a training photo. The sentence in `GOOD_HONESTY` is a placeholder for the team to reword or approve (brief section 11).
+  - `scripts/import_dev.py --own` refuses the field-test folder; `configs/default.yaml` gained the field paths, `external.crop_dup_cosine` (0.97) and `external.field_raters` ([A, B]).
+- **Verification:**
+  - The scorer reproduces the cached training embeddings and predictions exactly on the real photos.
+  - The demo was checked in the browser on two training photos: scores 0.92 and 0.03, both warned as training photos.
+  - Tests: `tests/test_field_test.py` (6 tests) and the full suite.
+  - `make test-ext ARGS=--crop` gives the same numbers as before.
+  - An independent review (3 lenses, a skeptic per finding; the regressions lens failed on a network error, so I checked regressions by rerunning) confirmed 10 problems, all fixed:
+    - zoomed or re-cropped copies of training cups passed the whole-photo check;
+    - results showed once Rater A had scored, before Rater B;
+    - `--restart` could redo predictions after scoring;
+    - deleting a field photo dropped it silently;
+    - the training-photo check could silently not run;
+    - a parent folder of `data/own_test` could be imported;
+    - network errors escaped as tracebacks;
+    - the model and its CV record were matched by two separate timestamps;
+    - HEIC files in a zip got no warning.
+  - Now 19 of 20 zoomed copies of training photos are flagged. The one missed had its rim found differently, so the model saw a different crop.
+- **Files created or changed:** `src/latte/goodmodel.py`, `scripts/field_test.py`, `scripts/train_external.py`, `scripts/import_dev.py`, `app/demo.py`, `configs/default.yaml`, `Makefile`, `.gitignore`, `README.md`, `tests/test_field_test.py`, this log.
+- **Changed by hand afterwards:** _(student to fill in)_

@@ -12,6 +12,9 @@ paths:
   dev_external: data/dev_external  # licensed dev-only images (gitignored)
   own_test: data/own_test          # the team's own test photos for make test-ext (committed)
   own_test_scores: labels/own_test_scores.csv  # their 1-10 scores, one column per rater
+  field_test: data/field_test      # new cups for the frozen-model field test, make field (committed)
+  field_test_scores: labels/field_test_scores.csv  # their 1-10 scores
+  field_dir: results/field         # the frozen model's predictions, written before scoring
   cup_log: data/cup_log.csv
   circles: data/circles.csv
   labels_dir: labels               # labels/rater_<X>.csv
@@ -159,3 +162,5 @@ external:
   dup_cosine: 0.93                 # embeddings this similar = same photo, kept in one fold (heart08/09 = 0.933)
   bootstrap_n: 2000
   crop_min_confidence: 0.3         # --crop: use the detected rim down to this edge support, else a central disk
+  crop_dup_cosine: 0.97            # cup crops this similar = the same cup (field test and demo training-photo check)
+  field_raters: [A, B]             # make field: who must score every photo before results are shown (set before scoring)

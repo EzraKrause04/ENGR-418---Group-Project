@@ -90,18 +90,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from latte.embed import embed_params, load_embedder, rotation_average
-from latte.geometry import Circle, empty_circles, geometry_params, resolve_circle
-from latte.preprocess import prepare_cfg
+from latte.goodmodel import EXTERNAL_DEFAULTS, cache_tag, crop_key, cup_crop, ext_params, file_sha  # noqa: F401
 from latte.io import DEFAULT_CONFIG, _atomic_write_csv, cfg_path, load_config, load_rgb
-
-EXTERNAL_DEFAULTS = {"name": "latte-art-hearts", "good_threshold": 6, "outer_folds": 5, "inner_folds": 3,
-                     "repeats": 10, "permutations": 100, "perm_repeats": 3, "dup_cosine": 0.93, "bootstrap_n": 2000,
-                     "crop_min_confidence": 0.3}
-
-
-def ext_params(cfg: dict[str, Any]) -> dict[str, Any]:
-    return {**EXTERNAL_DEFAULTS, **(cfg.get("external") or {})}
-
 
 # ---------------------------------------------------------------------------
 # Data
@@ -129,33 +119,6 @@ def file_hash(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def crop_key(cfg: dict[str, Any]) -> str:
-    """A short hash of every setting that changes a cup crop, so caches and models never mix crop settings."""
-    from latte.preprocess import preprocess_params
-
-    pp = preprocess_params(cfg)
-    settings = {"min_conf": float(ext_params(cfg)["crop_min_confidence"]), "geometry": geometry_params(cfg),
-                "size": int(pp["size"]), "shrink": float(pp["radius_shrink"]), "fallback_r": 0.4}
-    return hashlib.sha256(json.dumps(settings, sort_keys=True, default=str).encode()).hexdigest()[:8]
-
-
-def cup_crop(rgb: np.ndarray, cfg: dict[str, Any]) -> tuple[np.ndarray, str]:
-    """The cup's liquid surface as a 512 px masked crop, so the model sees the latte art, not the table.
-
-    Uses the automatic rim detection when its edge support is at least
-    external.crop_min_confidence ("rim"; a visual check on both photo sets found
-    circles down to about 0.3 still frame the cup well, while near-zero ones
-    don't); otherwise a central disk with radius 40% of the shorter side
-    ("centre"), which suits close-ups.
-    """
-    gp = geometry_params(cfg)
-    c = resolve_circle("photo", rgb, empty_circles(), gp).circle
-    if c.r > 0 and np.isfinite(c.confidence) and c.confidence >= float(ext_params(cfg)["crop_min_confidence"]):
-        return prepare_cfg(rgb, c, cfg).crop, "rim"
-    H, W = rgb.shape[:2]
-    return prepare_cfg(rgb, Circle(W / 2, H / 2, 0.4 * min(H, W)), cfg).crop, "centre"
-
-
 def embeddings(df: pd.DataFrame, folder: Path, cfg: dict[str, Any],
                crop: bool = False) -> tuple[np.ndarray, str, list[str]]:
     """Embeddings of each photo (or of its cup crop), cached in folder/emb_<model>[_crop].npz by image hash.
@@ -167,8 +130,7 @@ def embeddings(df: pd.DataFrame, folder: Path, cfg: dict[str, Any],
     """
     p = embed_params(cfg)
     rotations = [int(r) for r in p["rotations"]]
-    tag = f"{p['model']}{'' if p['pretrained'] else '_random'}_rot{'-'.join(map(str, rotations))}{('_crop' + crop_key(cfg)) if crop else ''}"
-    cache_p = folder / f"emb_{tag.replace('/', '_')}.npz"
+    cache_p = folder / f"emb_{cache_tag(cfg, crop)}.npz"
     hashes = [file_hash(Path(q)) for q in df["path"]]
     cache: dict[str, np.ndarray] = {}
     how: dict[str, str] = {}
@@ -387,15 +349,16 @@ def run(cfg: dict[str, Any], quick: bool = False, crop: bool = False) -> int:
         final.fit(X, y, groups=groups)
     models_dir = cfg_path(cfg, "models_dir")
     models_dir.mkdir(parents=True, exist_ok=True)
+    created = dt.datetime.now().isoformat(timespec="seconds")  # one timestamp for the model and its record
     bundle = {"pipeline": final.best_estimator_, "embed_model": model_used,
               "rotations": [int(r) for r in embed_params(cfg)["rotations"]],
               "good_threshold": int(ep["good_threshold"]), "input": "cup crop" if crop else "whole photo",
-              "crop": crop, "crop_key": crop_key(cfg) if crop else None,
-              "created": dt.datetime.now().isoformat(timespec="seconds")}
+              "crop": crop, "crop_key": crop_key(cfg) if crop else None, "created": created}
     joblib.dump(bundle, models_dir / f"external_good{sfx}.joblib")
 
     record = {
-        "created": dt.datetime.now().isoformat(timespec="seconds"), "dataset": ep["name"],
+        "created": created, "model_sha256": file_sha(models_dir / f"external_good{sfx}.joblib"),
+        "dataset": ep["name"],
         "source": "https://universe.roboflow.com/home-r23oa/latte-art-hearts (CC BY 4.0)",
         "n": len(df), "n_good": n_good, "n_not": n_bad, "n_groups": n_groups, "embed_model": model_used,
         "params": {k: ep[k] for k in ("good_threshold", "outer_folds", "inner_folds", "repeats", "permutations",
@@ -435,14 +398,16 @@ def run(cfg: dict[str, Any], quick: bool = False, crop: bool = False) -> int:
 SCORE_COLS = ["dev_id", "score_A", "score_B"]
 
 
-def own_scores(cfg: dict[str, Any], ids: list[str]) -> tuple[pd.DataFrame, Path]:
+def own_scores(cfg: dict[str, Any], ids: list[str], path: Path | None = None,
+               set_name: str = "data/own_test") -> tuple[pd.DataFrame, Path]:
     """The own-photo scores, after adding a blank row for every photo that has none.
 
     Scores are whole numbers 1-10, one column per rater; blank = not scored yet.
     Rows for photos that are no longer in data/own_test stay in the file but are
-    ignored. Raises ValueError for a malformed file or score.
+    ignored. Raises ValueError for a malformed file or score. ``path`` and
+    ``set_name`` let the field test (scripts/field_test.py) use its own file.
     """
-    path = cfg_path(cfg, "own_test_scores")
+    path = path or cfg_path(cfg, "own_test_scores")
     if path.exists():
         s = None
         for enc in ("utf-8-sig", "cp1252", "mac_roman"):  # spreadsheets save in different encodings
@@ -460,7 +425,7 @@ def own_scores(cfg: dict[str, Any], ids: list[str]) -> tuple[pd.DataFrame, Path]
         s = pd.DataFrame(columns=SCORE_COLS)
     orphans = sorted(set(s["dev_id"]) - set(ids))
     if orphans:
-        print(f"NOTE: {len(orphans)} row(s) in {path.name} match no photo in data/own_test and are ignored: "
+        print(f"NOTE: {len(orphans)} row(s) in {path.name} match no photo in {set_name} and are ignored: "
               f"{', '.join(orphans[:3])}{' ...' if len(orphans) > 3 else ''}")
     if s["dev_id"].duplicated().any():
         raise ValueError(f"{path}: {s.loc[s['dev_id'].duplicated(), 'dev_id'].iloc[0]} appears twice")
@@ -489,11 +454,11 @@ def load_bundle(cfg: dict[str, Any], crop: bool = False) -> dict[str, Any] | Non
     return joblib.load(path) if path.exists() else None
 
 
-def score_sheets(cfg: dict[str, Any], s: pd.DataFrame, folder: Path) -> list[Path]:
-    """results/qa/own/score_sheet_NN.jpg: each unscored photo with its id, in the scores file's order."""
+def score_sheets(cfg: dict[str, Any], s: pd.DataFrame, folder: Path, sub: str = "own") -> list[Path]:
+    """results/qa/<sub>/score_sheet_NN.jpg: each unscored photo with its id, in the scores file's order."""
     from PIL import Image, ImageDraw, ImageFont
 
-    out_dir = cfg_path(cfg, "qa_dir") / "own"
+    out_dir = cfg_path(cfg, "qa_dir") / sub
     for old in out_dir.glob("score_sheet_*.jpg"):
         old.unlink()
     todo = s[s[["score_A", "score_B"]].isna().any(axis=1)]["dev_id"].tolist()
@@ -847,13 +812,17 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
         final.fit(X, y, groups=groups)
     models_dir = cfg_path(cfg, "models_dir")
     models_dir.mkdir(parents=True, exist_ok=True)
+    created = dt.datetime.now().isoformat(timespec="seconds")  # one timestamp for the model and its record
+    model_p = models_dir / f"{model_name}{sfx}.joblib"
     joblib.dump({"pipeline": final.best_estimator_, "embed_model": used_rf,
                  "rotations": [int(r) for r in embed_params(cfg)["rotations"]], "good_threshold": thr,
                  "input": "cup crop" if crop else "whole photo", "crop": crop,
                  "crop_key": crop_key(cfg) if crop else None,
                  "trained_on": "own (team scores)" if own_only else "roboflow + own (team scores)",
-                 "created": dt.datetime.now().isoformat(timespec="seconds")}, models_dir / f"{model_name}{sfx}.joblib")
-    record = {"created": dt.datetime.now().isoformat(timespec="seconds"), "n_roboflow": len(rf), "n_own": len(own),
+                 # which own photos it saw (file SHA-256), so the field test can rule them out exactly
+                 "train_own_sha256": sorted(file_hash(Path(q)) for q in own["path"]),
+                 "created": created}, model_p)
+    record = {"created": created, "model_sha256": file_sha(model_p), "n_roboflow": len(rf), "n_own": len(own),
               "own_cups": n_cups_own, "n_groups": len(np.unique(groups)), "embed_model": used_rf,
               "good_threshold": thr, "own_labels": "mean of score_A and score_B (team only)",
               "params": {kk: ep[kk] for kk in ("outer_folds", "inner_folds", "repeats", "permutations",

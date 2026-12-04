@@ -7,6 +7,7 @@ data/dev_external/
 results/qa/dev/
 # Embedding caches of the own test photos (regenerable).
 data/own_test/emb_*.npz
+data/field_test/emb_*.npz
 
 # --- Environment -------------------------------------------------------------
 .venv/

@@ -404,6 +404,11 @@ def main_own(args: argparse.Namespace, cfg: dict, src: Path, out: Path) -> int:
     if src == dev_root or dev_root in src.parents:
         print("ERROR: that is the external (Roboflow) set; --own is for photos the team took.", file=sys.stderr)
         return 1
+    field = (Path(cfg["_root"]) / (cfg.get("paths") or {}).get("field_test", "data/field_test")).resolve()
+    if src == field or field in src.parents or src in field.parents:
+        print("ERROR: that folder is or contains the field-test photos (data/field_test); they must stay new cups "
+              "the model never trained on.", file=sys.stderr)
+        return 1
     if args.exclude_list:
         print("ERROR: --exclude-list isn't used with --own; just leave those photos out of the folder.",
               file=sys.stderr)
