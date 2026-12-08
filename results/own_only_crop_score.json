@@ -1,6 +1,6 @@
 {
-  "created": "2026-12-08T09:50:39",
-  "model_sha256": "9267e1f9956e48f8232bd9a7aa12ec0a3496c7f7472de51a5a4a472d9ee0e046",
+  "created": "2026-12-08T11:39:53",
+  "model_sha256": "25dde9625c1d67f3d0664defc38f0be90cc350f4661861c1987ce83127d4c316",
   "n_roboflow": 0,
   "n_own": 55,
   "own_cups": 35,
@@ -18,8 +18,9 @@
     "bootstrap_n": 2000
   },
   "alpha_chosen_counts": {
-    "100.0": 5,
-    "1000.0": 44,
+    "10.0": 2,
+    "100.0": 6,
+    "1000.0": 41,
     "10000.0": 1
   },
   "final_alpha": 1000.0,
@@ -27,26 +28,27 @@
   "seed": 42,
   "quick": false,
   "target": "1-10 score (ridge regression)",
+  "roboflow_labels": null,
   "metrics": {
     "own: balanced accuracy": {
-      "estimate": 0.6571428571428571,
-      "ci_low": 0.5105518353174603,
-      "ci_high": 0.7810469089779434,
+      "estimate": 0.7017543859649122,
+      "ci_low": 0.5562614342179559,
+      "ci_high": 0.8371792763157895,
       "p_value": null,
       "n": 55
     },
     "own: ROC AUC": {
-      "estimate": 0.73,
-      "ci_low": 0.5636575983829717,
-      "ci_high": 0.860813492063492,
+      "estimate": 0.7178362573099415,
+      "ci_low": 0.5566388888888889,
+      "ci_high": 0.8446359464838564,
       "p_value": null,
       "n": 55
     },
     "own: permutation test: balanced accuracy, mean of 3 repeats": {
-      "estimate": 0.6714285714285714,
+      "estimate": 0.7017543859649122,
       "ci_low": null,
       "ci_high": null,
-      "p_value": 0.0297029702970297,
+      "p_value": 0.039603960396039604,
       "n": 55
     }
   },

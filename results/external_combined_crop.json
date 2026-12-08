@@ -1,9 +1,10 @@
 {
-  "created": "2026-12-02T23:37:17",
+  "created": "2026-12-08T11:45:47",
+  "model_sha256": "0b8029f05013133e36b8489ec797a0ac676353d4b11359cfcb379d34e644aff4",
   "n_roboflow": 72,
-  "n_own": 51,
-  "own_cups": 32,
-  "n_groups": 101,
+  "n_own": 55,
+  "own_cups": 35,
+  "n_groups": 104,
   "embed_model": "vit_small_patch14_dinov2.lvd142m",
   "good_threshold": 6,
   "own_labels": "mean of score_A and score_B (team only)",
@@ -18,75 +19,77 @@
   },
   "C_chosen_counts": {
     "0.01": 16,
-    "0.1": 12,
-    "1.0": 4,
-    "10.0": 8,
+    "0.1": 6,
+    "1.0": 8,
+    "10.0": 10,
     "100.0": 10
   },
-  "final_C": 0.01,
+  "final_C": 10.0,
   "seed": 42,
   "quick": false,
+  "target": "good / not-good (logistic regression)",
+  "roboflow_labels": "the set's own scores (one unknown rater)",
   "metrics": {
     "all: balanced accuracy": {
-      "estimate": 0.5543478260869565,
-      "ci_low": 0.4623336278669082,
-      "ci_high": 0.6556684381244751,
+      "estimate": 0.607771629778672,
+      "ci_low": 0.5140631164043477,
+      "ci_high": 0.6996331168227112,
       "p_value": null,
-      "n": 123
+      "n": 127
     },
     "all: ROC AUC": {
-      "estimate": 0.6014492753623188,
-      "ci_low": 0.4884539430735083,
-      "ci_high": 0.7128392661107608,
+      "estimate": 0.6358148893360162,
+      "ci_low": 0.5266344209256665,
+      "ci_high": 0.7473106731398379,
       "p_value": null,
-      "n": 123
+      "n": 127
     },
     "own: balanced accuracy": {
-      "estimate": 0.5735294117647058,
-      "ci_low": 0.40623558413101146,
-      "ci_high": 0.7442479897660818,
+      "estimate": 0.5175438596491228,
+      "ci_low": 0.3621008674787745,
+      "ci_high": 0.6750863932529533,
       "p_value": null,
-      "n": 51
+      "n": 55
     },
     "own: ROC AUC": {
-      "estimate": 0.5986159169550173,
-      "ci_low": 0.3930537280701754,
-      "ci_high": 0.787465412994466,
+      "estimate": 0.5394736842105263,
+      "ci_low": 0.3592280268118978,
+      "ci_high": 0.7264777039848198,
       "p_value": null,
-      "n": 51
+      "n": 55
     },
     "roboflow: balanced accuracy": {
-      "estimate": 0.5281853281853282,
-      "ci_low": 0.41176194161875274,
-      "ci_high": 0.6441535285285285,
+      "estimate": 0.6528957528957529,
+      "ci_low": 0.5430576364916296,
+      "ci_high": 0.7596168154761904,
       "p_value": null,
       "n": 72
     },
     "roboflow: ROC AUC": {
-      "estimate": 0.5683397683397684,
-      "ci_low": 0.43819359756097565,
-      "ci_high": 0.6998686151576616,
+      "estimate": 0.6741312741312742,
+      "ci_low": 0.5468013784461153,
+      "ci_high": 0.7939328140099464,
       "p_value": null,
       "n": 72
     },
     "all: permutation test: balanced accuracy, mean of 3 repeats": {
-      "estimate": 0.5307300053676866,
+      "estimate": 0.5894533869885982,
       "ci_low": null,
       "ci_high": null,
-      "p_value": 0.38613861386138615,
-      "n": 123
+      "p_value": 0.06930693069306931,
+      "n": 127
     },
     "own: permutation test: balanced accuracy, mean of 3 repeats": {
-      "estimate": 0.5147058823529412,
+      "estimate": 0.5309454191033138,
       "ci_low": null,
       "ci_high": null,
-      "p_value": 0.39603960396039606,
-      "n": 51
+      "p_value": 0.32673267326732675,
+      "n": 55
     }
   },
   "input": "cup crop",
   "crops": {
-    "rim": 88,
+    "rim": 92,
     "centre": 35
   },
   "trained_on": "roboflow + own"

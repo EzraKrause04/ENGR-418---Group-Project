@@ -645,3 +645,31 @@ anything it can't know (especially "Changed by hand").
   - Test: `test_team_scores_for_the_roboflow_photos`.
 - **For blind scoring:** don't open `SCORES.csv` or `MANIFEST.csv` in that folder, because they show the set's own scores.
 - **Files created or changed:** `scripts/train_external.py`, `src/latte/goodmodel.py`, `configs/default.yaml`, `Makefile`, `README.md`, `tests/test_train_external.py`, this log.
+
+## 2026-12-08: Rater B's scores, agreement, all models retrained on both raters, and `make score`
+
+- **Asked:** "ezra's done with his values"; "can you make it easy for me to score".
+- **Rater B:** Ezra pushed `labels/score_B_sheet.csv` (commit 4c4fceb): all 55 photos, whole scores 1–10. Claude checked that the ids and order match, then copied them into `score_B` in `labels/own_test_scores.csv`. No other column changed.
+- **Agreement, A vs B** (55 photos, 95% CIs resample whole cups):
+  - Spearman 0.59 (0.40–0.70).
+  - Same good / not-good call 0.75 (0.61–0.87); Cohen's kappa 0.44 (0.15–0.69).
+  - Quadratic weighted kappa on the 1–10 scores 0.43 (0.25–0.59).
+  - B scores 1.13 points higher than A on average (0.38–1.88).
+  - A's score ranks B's good / not-good with AUC 0.83 (0.69–0.94); B's score ranks A's with AUC 0.78 (0.63–0.91). This is a human ceiling to compare the model with.
+  - New code: `agreement_rows` in `scripts/train_external.py` gained these measures and cup-bootstrap CIs, written to `results/tables/X1_owntest*.csv`. Test: `test_agreement_rows_kappa_ceiling_and_cup_cis`.
+- **Every model retrained with labels = the mean of score_A and score_B** (19 good, 36 not), as own-photo AUC (p):
+  - score model, crop (the demo's and field test's): **0.718 (0.557–0.845), p 0.040**; balanced accuracy 0.702; Spearman with the mean score 0.54;
+  - classifier, crop: 0.664, p 0.297;
+  - classifier, whole photo: 0.618, p 0.149;
+  - Roboflow + own, score model, crop: 0.602, p 0.208;
+  - Roboflow + own, classifier: crop 0.539, whole 0.541;
+  - Roboflow-only model tested on our photos: 0.325 (whole) / 0.338 (crop).
+  - `make test-ext` removed the own score sheets (`results/qa/own/score_sheet_*.jpg`), because every photo now has both scores.
+- **`make score`** (`app/score.py`, new): a scoring page at 127.0.0.1:7866.
+  - It shows one photo at a time with buttons and keys for 1–10 (0 = 10), back / forward / skip, and the rubric's dimensions as a reminder.
+  - Each click is written atomically to the scores file. It resumes at the first unscored photo and never shows anyone's scores.
+  - Sets: `dev` (TEAM_SCORES.csv for the Roboflow hearts, the default) or `own`; `--rater A|B`.
+  - Checked in the browser with a backup of TEAM_SCORES.csv: keys save and move on, and ← shows the saved score. The file was then restored byte for byte (same SHA-1).
+  - Tests: `tests/test_score_app.py`.
+- **Files created or changed:** `labels/own_test_scores.csv`, `scripts/train_external.py`, `app/score.py`, `Makefile`, `README.md`, `tests/test_train_external.py`, `tests/test_score_app.py`, `results/` (tables, figures, JSON records), this log.
+- **Changed by hand afterwards:** _(student to fill in)_

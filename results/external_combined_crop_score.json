@@ -1,6 +1,6 @@
 {
-  "created": "2026-12-08T10:02:28",
-  "model_sha256": "c3495758c44dbe832465159b8b164c5630a30d502ee03e9a6d31fcff7cf2ca57",
+  "created": "2026-12-08T11:43:46",
+  "model_sha256": "63deb952c1161f4fb3cd386c08e11026585ec3eff837cdd24a09819e5ee36472",
   "n_roboflow": 72,
   "n_own": 55,
   "own_cups": 35,
@@ -18,70 +18,72 @@
     "bootstrap_n": 2000
   },
   "alpha_chosen_counts": {
-    "100.0": 5,
-    "1000.0": 42,
-    "10000.0": 3
+    "10.0": 1,
+    "100.0": 12,
+    "1000.0": 35,
+    "10000.0": 2
   },
   "final_alpha": 1000.0,
   "final_flat": false,
   "seed": 42,
   "quick": false,
   "target": "1-10 score (ridge regression)",
+  "roboflow_labels": "the set's own scores (one unknown rater)",
   "metrics": {
     "all: balanced accuracy": {
-      "estimate": 0.5647869674185464,
-      "ci_low": 0.4719000382168423,
-      "ci_high": 0.6581305669104992,
+      "estimate": 0.5936871227364185,
+      "ci_low": 0.49393300593031875,
+      "ci_high": 0.6928054707593817,
       "p_value": null,
       "n": 127
     },
     "all: ROC AUC": {
-      "estimate": 0.593483709273183,
-      "ci_low": 0.4798450079151833,
-      "ci_high": 0.7063267005404135,
+      "estimate": 0.6380784708249497,
+      "ci_low": 0.5206201834598574,
+      "ci_high": 0.7523488928221737,
       "p_value": null,
       "n": 127
     },
     "own: balanced accuracy": {
-      "estimate": 0.4892857142857143,
-      "ci_low": 0.3789433811802233,
-      "ci_high": 0.5921487145390071,
+      "estimate": 0.5080409356725146,
+      "ci_low": 0.3885901175352173,
+      "ci_high": 0.6201550387596899,
       "p_value": null,
       "n": 55
     },
     "own: ROC AUC": {
-      "estimate": 0.5871428571428572,
-      "ci_low": 0.3829105995015086,
-      "ci_high": 0.7728835403726706,
+      "estimate": 0.6023391812865497,
+      "ci_low": 0.41940305727554184,
+      "ci_high": 0.7840964795008913,
       "p_value": null,
       "n": 55
     },
     "roboflow: balanced accuracy": {
-      "estimate": 0.5498069498069498,
-      "ci_low": 0.44868881118881115,
-      "ci_high": 0.6521805408271474,
+      "estimate": 0.5934362934362934,
+      "ci_low": 0.48306846450224467,
+      "ci_high": 0.7055729166666667,
       "p_value": null,
       "n": 72
     },
     "roboflow: ROC AUC": {
-      "estimate": 0.5722007722007723,
-      "ci_low": 0.43797943952355717,
-      "ci_high": 0.7006080765639591,
+      "estimate": 0.6324324324324325,
+      "ci_low": 0.5007810088734569,
+      "ci_high": 0.7580740518744552,
       "p_value": null,
       "n": 72
     },
     "all: permutation test: balanced accuracy, mean of 3 repeats": {
-      "estimate": 0.5351294903926482,
+      "estimate": 0.5955734406438632,
       "ci_low": null,
       "ci_high": null,
-      "p_value": 0.38613861386138615,
+      "p_value": 0.06930693069306931,
       "n": 127
     },
     "own: permutation test: balanced accuracy, mean of 3 repeats": {
-      "estimate": 0.461904761904762,
+      "estimate": 0.5260721247563352,
       "ci_low": null,
       "ci_high": null,
-      "p_value": 0.5346534653465347,
+      "p_value": 0.2079207920792079,
       "n": 55
     }
   },

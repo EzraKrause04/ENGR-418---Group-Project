@@ -607,18 +607,68 @@ def evaluate(scores: np.ndarray, prob: np.ndarray, groups: np.ndarray, thr: int,
     return rows, info
 
 
-def agreement_rows(a: pd.Series, b: pd.Series, thr: int, labels: str, what: str) -> list[dict[str, Any]]:
-    """Spearman and same good / not-good call between two score columns, on photos that have both."""
+def _agreement(a: np.ndarray, b: np.ndarray, thr: int) -> dict[str, float]:
+    """Agreement between two raters' 1-10 scores (see agreement_rows)."""
+    from sklearn.metrics import cohen_kappa_score
+
+    ga, gb = (a >= thr).astype(int), (b >= thr).astype(int)
+    vary = len(np.unique(a)) > 1 and len(np.unique(b)) > 1
+    both = lambda g: len(np.unique(g)) == 2  # noqa: E731
+    return {
+        "spearman": float(spearmanr(a, b).statistic) if vary else np.nan,
+        "same": float((ga == gb).mean()),
+        "kappa": float(cohen_kappa_score(ga, gb)) if both(ga) or both(gb) else np.nan,
+        "wkappa": float(cohen_kappa_score(a.astype(int), b.astype(int), weights="quadratic",
+                                          labels=list(range(1, 11)))) if vary else np.nan,
+        "diff": float(np.mean(b - a)),
+        "a_ranks_b": float(roc_auc_score(gb, a)) if both(gb) else np.nan,
+        "b_ranks_a": float(roc_auc_score(ga, b)) if both(ga) else np.nan,
+    }
+
+
+AGREEMENT_METRICS = (("spearman", "Spearman", 0.0), ("same", "same good / not-good call", np.nan),
+                     ("kappa", "Cohen's kappa, good / not-good", 0.0),
+                     ("wkappa", "quadratic weighted kappa, 1-10 scores", 0.0),
+                     ("diff", "mean difference (second minus first)", 0.0),
+                     ("a_ranks_b", "first's score ranks second's good / not-good: ROC AUC", 0.5),
+                     ("b_ranks_a", "second's score ranks first's good / not-good: ROC AUC", 0.5))
+
+
+def agreement_rows(a: pd.Series, b: pd.Series, thr: int, labels: str, what: str,
+                   groups: np.ndarray | None = None, n_boot: int = 0, seed: int = 0) -> list[dict[str, Any]]:
+    """Agreement between two score columns, on photos that have both.
+
+    Spearman; the share of photos with the same good / not-good call; Cohen's
+    kappa on good / not-good (agreement beyond chance); quadratic weighted
+    kappa on the 1-10 scores (integer scores; a mean of raters is rounded); the
+    mean difference; and how well each rater's 1-10 score ranks the other's
+    good / not-good call (ROC AUC: a ceiling to compare a model with). With
+    ``groups`` (one per photo, aligned with a and b) and ``n_boot``, 95%
+    percentile CIs resample whole groups (cups).
+    """
     d = pd.DataFrame({"a": a, "b": b}).dropna()
     if len(d) < 2:
         return []
-    rho = (float(spearmanr(d["a"], d["b"]).statistic) if d["a"].nunique() > 1 and d["b"].nunique() > 1
-           else np.nan)
-    same = float(((d["a"] >= thr) == (d["b"] >= thr)).mean())
-    return [{"labels": labels, "metric": f"{what}: Spearman", "estimate": rho, "ci_low": np.nan,
-             "ci_high": np.nan, "n": len(d), "chance": 0.0},
-            {"labels": labels, "metric": f"{what}: same good / not-good call", "estimate": same,
-             "ci_low": np.nan, "ci_high": np.nan, "n": len(d), "chance": np.nan}]
+    x, y = d["a"].to_numpy(float), d["b"].to_numpy(float)
+    if not (np.all(x == np.round(x)) and np.all(y == np.round(y))):
+        x, y = np.round(x), np.round(y)  # weighted kappa needs whole scores
+    est = _agreement(x, y, thr)
+    ci = {k: (np.nan, np.nan) for k in est}
+    if groups is not None and n_boot:
+        g = np.asarray(groups)[np.flatnonzero(pd.Series(a).notna().to_numpy() & pd.Series(b).notna().to_numpy())]
+        rng = np.random.default_rng(seed)
+        ug = np.unique(g)
+        members = {k: np.flatnonzero(g == k) for k in ug}
+        vals: dict[str, list[float]] = {k: [] for k in est}
+        for _ in range(n_boot):
+            idx = np.concatenate([members[k] for k in rng.choice(ug, size=len(ug), replace=True)])
+            for k, v in _agreement(x[idx], y[idx], thr).items():
+                if np.isfinite(v):
+                    vals[k].append(v)
+        ci = {k: tuple(np.quantile(v, [0.025, 0.975]).tolist()) if len(v) > 10 else (np.nan, np.nan)
+              for k, v in vals.items()}
+    return [{"labels": labels, "metric": f"{what}: {name}", "estimate": est[k], "ci_low": ci[k][0],
+             "ci_high": ci[k][1], "n": len(d), "chance": chance} for k, name, chance in AGREEMENT_METRICS]
 
 
 def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
@@ -684,7 +734,8 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
             g = duplicate_groups(X_whole[mask], float(ep["dup_cosine"]))
             r, infos[src] = evaluate(scored[src].to_numpy()[mask], prob[mask], g, thr, ep, seed)
             rows += [{"labels": src, **x} for x in r]
-    rows += agreement_rows(scored["score_A"], scored["score_B"], thr, "team", "score_A vs score_B")
+    rows += agreement_rows(scored["score_A"], scored["score_B"], thr, "team", "score_A vs score_B",
+                           groups, int(ep["bootstrap_n"]), seed)
     rows += agreement_rows(scored["team"], scored["claude"], thr, "team vs claude", "team mean vs Claude")
     table = pd.DataFrame(rows, columns=["labels", "metric", "estimate", "ci_low", "ci_high", "n", "chance"])
     tables, figs = cfg_path(cfg, "tables_dir"), cfg_path(cfg, "figures_dir")

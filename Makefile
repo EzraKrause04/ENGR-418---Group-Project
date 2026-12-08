@@ -11,6 +11,7 @@
 #   make owntest SRC=folder / make test-ext   add your own test photos / score the model on them
 #   make train-own                  train on the Roboflow photos + your scored photos (cross-validated)
 #   make devscores                  blind sheets to score the Roboflow photos yourselves (external.rf_labels: team)
+#   make score                      score photos one at a time in the browser (ARGS="--rater B" / "--set own")
 #   make field SRC=folder / make field   new cups: frozen-model predictions, then results once scored
 #   make circles                    check each circle by eye: accept it or click a fix
 #   make features                   segment milk vs crema, handcrafted features -> features/features.csv
@@ -56,10 +57,10 @@ BLOCKS  ?= 2
 ARGS    ?=
 
 .PHONY: help setup venv-check schedule ingest label circles qa features embed weights \
-        devset train-ext owntest test-ext train-own devscores field agree gonogo train leakcheck final figures readme repro demo test env all clean
+        devset train-ext owntest test-ext train-own devscores score field agree gonogo train leakcheck final figures readme repro demo test env all clean
 
 help:
-	@sed -n '2,25p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '2,26p' Makefile | sed 's/^# \{0,1\}//'
 
 # --- environment ------------------------------------------------------------
 
@@ -123,6 +124,9 @@ train-own: venv-check
 
 devscores: venv-check
 	$(PYTHON) scripts/train_external.py --config $(CONFIG) --dev-sheets
+
+score: venv-check
+	$(PYTHON) app/score.py --config $(CONFIG) $(ARGS)
 
 field: venv-check
 	$(PYTHON) scripts/field_test.py --config $(CONFIG) $(if $(SRC),--add "$(SRC)") $(ARGS)

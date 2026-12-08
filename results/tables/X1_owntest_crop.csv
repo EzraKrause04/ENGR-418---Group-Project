@@ -1,11 +1,23 @@
 labels,metric,estimate,ci_low,ci_high,n,chance
-team,balanced accuracy,0.2647,0.1476,0.402,51,0.5
-team,ROC AUC,0.2301,0.0998,0.4021,51,0.5
-team,accuracy,0.2941,,,51,0.6667
-team,"Spearman(P(good), score)",-0.4528,,,51,0.0
+team,balanced accuracy,0.3662,0.2385,0.5098,55,0.5
+team,ROC AUC,0.3377,0.169,0.5316,55,0.5
+team,accuracy,0.3818,,,55,0.6545
+team,"Spearman(P(good), score)",-0.4345,,,55,0.0
 claude,balanced accuracy,0.5132,0.345,0.6889,51,0.5
 claude,ROC AUC,0.5493,0.3214,0.7887,51,0.5
 claude,accuracy,0.5098,,,51,0.6275
 claude,"Spearman(P(good), score)",0.1569,,,51,0.0
-team vs claude,team mean vs Claude: Spearman,0.1328,,,51,0.0
-team vs claude,team mean vs Claude: same good / not-good call,0.4706,,,51,
+team,score_A vs score_B: Spearman,0.5858,0.3987,0.7024,55,0.0
+team,score_A vs score_B: same good / not-good call,0.7455,0.6071,0.8704,55,
+team,"score_A vs score_B: Cohen's kappa, good / not-good",0.438,0.1538,0.6862,55,0.0
+team,"score_A vs score_B: quadratic weighted kappa, 1-10 scores",0.4305,0.2497,0.5891,55,0.0
+team,score_A vs score_B: mean difference (second minus first),1.1273,0.3833,1.8751,55,0.0
+team,score_A vs score_B: first's score ranks second's good / not-good: ROC AUC,0.8311,0.6931,0.935,55,0.5
+team,score_A vs score_B: second's score ranks first's good / not-good: ROC AUC,0.7829,0.6299,0.9095,55,0.5
+team vs claude,team mean vs Claude: Spearman,0.1835,,,51,0.0
+team vs claude,team mean vs Claude: same good / not-good call,0.5294,,,51,
+team vs claude,"team mean vs Claude: Cohen's kappa, good / not-good",0.1079,,,51,0.0
+team vs claude,"team mean vs Claude: quadratic weighted kappa, 1-10 scores",0.1533,,,51,0.0
+team vs claude,team mean vs Claude: mean difference (second minus first),1.549,,,51,0.0
+team vs claude,team mean vs Claude: first's score ranks second's good / not-good: ROC AUC,0.6513,,,51,0.5
+team vs claude,team mean vs Claude: second's score ranks first's good / not-good: ROC AUC,0.5282,,,51,0.5

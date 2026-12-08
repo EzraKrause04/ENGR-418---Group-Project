@@ -1,15 +1,15 @@
 {
-  "created": "2026-12-02T23:35:17",
+  "created": "2026-12-08T11:47:45",
   "model_trained": "2026-12-02T23:34:47",
-  "n_photos": 51,
+  "n_photos": 55,
   "good_threshold": 6,
   "embed_model": "vit_small_patch14_dinov2.lvd142m",
   "labels": {
     "team": {
-      "n": 51,
-      "n_good": 17,
-      "n_not": 34,
-      "n_groups": 32
+      "n": 55,
+      "n_good": 19,
+      "n_not": 36,
+      "n_groups": 35
     },
     "claude": {
       "n": 51,
@@ -20,31 +20,31 @@
   },
   "metrics": {
     "team: balanced accuracy": {
-      "estimate": 0.2647058823529412,
-      "ci_low": 0.14761759581881534,
-      "ci_high": 0.4019984442640692,
-      "n": 51,
+      "estimate": 0.36622807017543857,
+      "ci_low": 0.23848211786114223,
+      "ci_high": 0.5098447712418298,
+      "n": 55,
       "chance": 0.5
     },
     "team: ROC AUC": {
-      "estimate": 0.23010380622837373,
-      "ci_low": 0.09976960920177384,
-      "ci_high": 0.40212301587301585,
-      "n": 51,
+      "estimate": 0.33771929824561403,
+      "ci_low": 0.16898558758314855,
+      "ci_high": 0.5315953721752941,
+      "n": 55,
       "chance": 0.5
     },
     "team: accuracy": {
-      "estimate": 0.29411764705882354,
+      "estimate": 0.38181818181818183,
       "ci_low": null,
       "ci_high": null,
-      "n": 51,
-      "chance": 0.6666666666666666
+      "n": 55,
+      "chance": 0.6545454545454545
     },
     "team: Spearman(P(good), score)": {
-      "estimate": -0.4527828800883463,
+      "estimate": -0.4344954645888562,
       "ci_low": null,
       "ci_high": null,
-      "n": 51,
+      "n": 55,
       "chance": 0.0
     },
     "claude: balanced accuracy": {
@@ -75,24 +75,108 @@
       "n": 51,
       "chance": 0.0
     },
+    "team: score_A vs score_B: Spearman": {
+      "estimate": 0.5858406663463681,
+      "ci_low": 0.39870637962312244,
+      "ci_high": 0.7024490824308216,
+      "n": 55,
+      "chance": 0.0
+    },
+    "team: score_A vs score_B: same good / not-good call": {
+      "estimate": 0.7454545454545455,
+      "ci_low": 0.6071428571428571,
+      "ci_high": 0.8703703703703703,
+      "n": 55,
+      "chance": null
+    },
+    "team: score_A vs score_B: Cohen's kappa, good / not-good": {
+      "estimate": 0.43795620437956206,
+      "ci_low": 0.1538184438040346,
+      "ci_high": 0.6861832884097033,
+      "n": 55,
+      "chance": 0.0
+    },
+    "team: score_A vs score_B: quadratic weighted kappa, 1-10 scores": {
+      "estimate": 0.4305146685615674,
+      "ci_low": 0.24967688361997306,
+      "ci_high": 0.5890570591686819,
+      "n": 55,
+      "chance": 0.0
+    },
+    "team: score_A vs score_B: mean difference (second minus first)": {
+      "estimate": 1.1272727272727272,
+      "ci_low": 0.38325000000000004,
+      "ci_high": 1.8750548245614032,
+      "n": 55,
+      "chance": 0.0
+    },
+    "team: score_A vs score_B: first's score ranks second's good / not-good: ROC AUC": {
+      "estimate": 0.8310810810810811,
+      "ci_low": 0.6930902777777778,
+      "ci_high": 0.9349886665192393,
+      "n": 55,
+      "chance": 0.5
+    },
+    "team: score_A vs score_B: second's score ranks first's good / not-good: ROC AUC": {
+      "estimate": 0.7828571428571429,
+      "ci_low": 0.6298512983091789,
+      "ci_high": 0.9095312499999999,
+      "n": 55,
+      "chance": 0.5
+    },
     "team vs claude: team mean vs Claude: Spearman": {
-      "estimate": 0.13278075469968423,
+      "estimate": 0.18351675233199058,
       "ci_low": null,
       "ci_high": null,
       "n": 51,
       "chance": 0.0
     },
     "team vs claude: team mean vs Claude: same good / not-good call": {
-      "estimate": 0.47058823529411764,
+      "estimate": 0.5294117647058824,
       "ci_low": null,
       "ci_high": null,
       "n": 51,
       "chance": null
+    },
+    "team vs claude: team mean vs Claude: Cohen's kappa, good / not-good": {
+      "estimate": 0.10787172011661794,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
+    "team vs claude: team mean vs Claude: quadratic weighted kappa, 1-10 scores": {
+      "estimate": 0.15326165419246995,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
+    "team vs claude: team mean vs Claude: mean difference (second minus first)": {
+      "estimate": 1.5490196078431373,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.0
+    },
+    "team vs claude: team mean vs Claude: first's score ranks second's good / not-good: ROC AUC": {
+      "estimate": 0.6513157894736842,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.5
+    },
+    "team vs claude: team mean vs Claude: second's score ranks first's good / not-good: ROC AUC": {
+      "estimate": 0.5282258064516129,
+      "ci_low": null,
+      "ci_high": null,
+      "n": 51,
+      "chance": 0.5
     }
   },
   "input": "cup crop",
   "crops": {
-    "rim": 50,
+    "rim": 54,
     "centre": 1
   }
 }

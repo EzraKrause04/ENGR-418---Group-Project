@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 import yaml
 from conftest import run_script, write_photo
 from synth import cup_photo
@@ -421,3 +422,25 @@ def test_team_scores_for_the_roboflow_photos(project, cfg, tmp_path):
     p.write_text(yaml.safe_dump(c))
     r = run_script("scripts/train_external.py", project, "--with-own")
     assert r.returncode == 1 and "must be 'set' or 'team'" in r.stderr
+
+
+def test_agreement_rows_kappa_ceiling_and_cup_cis():
+    te = _module()
+    a = pd.Series([1, 2, 8, 9, 3, 7, 2, 8, 9, 1, 6, 4], dtype=float)
+    rows = {r["metric"].split(": ", 1)[1]: r for r in te.agreement_rows(a, a, 6, "team", "A vs A")}
+    assert rows["Spearman"]["estimate"] == pytest.approx(1.0)
+    assert rows["Cohen's kappa, good / not-good"]["estimate"] == pytest.approx(1.0)
+    assert rows["quadratic weighted kappa, 1-10 scores"]["estimate"] == pytest.approx(1.0)
+    assert rows["mean difference (second minus first)"]["estimate"] == 0
+    assert rows["first's score ranks second's good / not-good: ROC AUC"]["estimate"] == pytest.approx(1.0)
+
+    b = (a + 1).clip(upper=10)                                   # a rater who scores one point higher
+    b[3] = np.nan                                                # photos missing either score are left out
+    groups = np.repeat(np.arange(6), 2)                          # 6 cups, 2 shots each
+    rows = {r["metric"].split(": ", 1)[1]: r
+            for r in te.agreement_rows(a, b, 6, "team", "A vs B", groups, 200, 0)}
+    d = rows["mean difference (second minus first)"]
+    assert d["n"] == 11 and d["estimate"] == pytest.approx(1.0, abs=0.01) and d["ci_low"] <= d["estimate"] <= d["ci_high"]
+    k = rows["quadratic weighted kappa, 1-10 scores"]
+    assert 0.5 < k["estimate"] < 1 and np.isfinite(k["ci_low"])
+    assert te.agreement_rows(a[:1], b[:1], 6, "team", "x") == []
