@@ -353,6 +353,21 @@ def test_crop_mode_and_own_only(project, cfg, tmp_path):
     assert "0 Roboflow + 12 own" in r.stdout
     t = pd.read_csv(tables / "X3_own_crop.csv")
     assert set(t["photos"]) == {"own"} and (models / "own_good_crop.joblib").exists()
+    before = (models / "own_good_crop.joblib").read_bytes()
+    r = run_script("scripts/train_external.py", project, "--with-own", "--own-only", "--crop", "--regress")
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "Predicted vs actual score" in r.stdout
+    t = pd.read_csv(tables / "X3_own_crop_score.csv")
+    assert set(t["metric"]) >= {"ROC AUC", "balanced accuracy"} and t["p_value"].notna().any()
+    oof = pd.read_csv(tables / "X3_own_crop_score_oof.csv")
+    assert oof["score_pred"].notna().all() and oof["p_good"].between(0, 1).all()
+    b = joblib.load(models / "own_score_crop.joblib")
+    assert b["crop"] is True and hasattr(b["pipeline"], "predict_score") and b["target"].startswith("1-10")
+    rec = json.loads((tables.parent / "own_only_crop_score.json").read_text())
+    assert rec["target"].startswith("1-10") and "final_alpha" in rec and "alpha_chosen_counts" in rec
+    assert (models / "own_good_crop.joblib").read_bytes() == before   # the classifier is left alone
+    r = run_script("scripts/train_external.py", project, "--regress")
+    assert r.returncode == 1 and "--with-own" in r.stderr
     r = run_script("scripts/train_external.py", project, "--own-only")
     assert r.returncode == 1 and "--with-own" in r.stderr
     c = yaml.safe_load(p.read_text())
@@ -360,3 +375,49 @@ def test_crop_mode_and_own_only(project, cfg, tmp_path):
     p.write_text(yaml.safe_dump(c))
     r = run_script("scripts/train_external.py", project, "--test-only", "--crop")
     assert r.returncode == 1 and "crop settings" in r.stderr
+
+
+def test_team_scores_for_the_roboflow_photos(project, cfg, tmp_path):
+    """make devscores, then external.rf_labels: team trains on the team's scores, never the set's."""
+    small_config(project)
+    folder = fake_set(cfg)
+    assert run_script("scripts/import_dev.py", project, "--own", str(own_photos(tmp_path, 12))).returncode == 0
+    ids = sorted(q.stem for q in cfg_path(cfg, "own_test").glob("own_*.jpg"))
+    scores_p = cfg_path(cfg, "own_test_scores")
+    scores_p.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame({"dev_id": ids, "score_A": ["8", "3"] * 6, "score_B": ""}).to_csv(scores_p, index=False)
+
+    r = run_script("scripts/train_external.py", project, "--dev-sheets")
+    assert r.returncode == 0, r.stderr + r.stdout
+    team_p = folder / "TEAM_SCORES.csv"
+    t = pd.read_csv(team_p, dtype=str, keep_default_na=False)
+    assert list(t.columns) == ["number", "dev_id", "score_A", "score_B"] and len(t) == 18
+    assert list(t["number"]) == [str(i) for i in range(1, 19)]
+    assert list(t["dev_id"]) != sorted(t["dev_id"])                              # shuffled, not the set's order
+    sheets = sorted((project / "results" / "qa" / "dev" / "scores").glob("score_sheet_*.jpg"))
+    assert len(sheets) == 2                                                      # 18 photos, 12 per sheet
+
+    p = project / "configs" / "default.yaml"
+    c = yaml.safe_load(p.read_text())
+    c["external"]["rf_labels"] = "team"
+    p.write_text(yaml.safe_dump(c))
+    r = run_script("scripts/train_external.py", project, "--with-own", "--regress")
+    assert r.returncode == 1 and "18 of 18 Roboflow photos have no team score" in r.stderr
+
+    set_scores = pd.read_csv(folder / "SCORES.csv").set_index("dev_id")["score"]
+    t["score_A"] = [str(11 - int(set_scores[d])) for d in t["dev_id"]]          # the team disagrees with the set
+    t.to_csv(team_p, index=False)
+    r = run_script("scripts/train_external.py", project, "--with-own", "--regress")
+    assert r.returncode == 0, r.stderr + r.stdout
+    tables = cfg_path(cfg, "tables_dir")
+    oof = pd.read_csv(tables / "X2_combined_score_team_oof.csv")
+    rf = oof[oof["source"] == "roboflow"].set_index("dev_id")
+    assert all(rf.at[d, "score"] == 11 - set_scores[d] for d in rf.index)        # the team's scores were used
+    rec = json.loads((tables.parent / "external_combined_score_team.json").read_text())
+    assert rec["roboflow_labels"].startswith("team")
+    assert (cfg_path(cfg, "models_dir") / "latte_score_team.joblib").exists()
+    assert not (tables / "X2_combined_score.csv").exists()                       # set-label outputs untouched
+    c["external"]["rf_labels"] = "mine"
+    p.write_text(yaml.safe_dump(c))
+    r = run_script("scripts/train_external.py", project, "--with-own")
+    assert r.returncode == 1 and "must be 'set' or 'team'" in r.stderr

@@ -135,6 +135,7 @@ grids:
   ridge_alpha: [0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
   pca_components: [5, 10, 20]
   logreg_C: [0.01, 0.1, 1.0, 10.0, 100.0]
+  score_ridge_alpha: [1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0]  # make train-own --regress (384+ features)
   rf_n_estimators: [200, 500]
   rf_max_depth: [3, 5, null]
 
@@ -163,4 +164,6 @@ external:
   bootstrap_n: 2000
   crop_min_confidence: 0.3         # --crop: use the detected rim down to this edge support, else a central disk
   crop_dup_cosine: 0.97            # cup crops this similar = the same cup (field test and demo training-photo check)
-  field_raters: [A, B]             # make field: who must score every photo before results are shown (set before scoring)
+  field_raters: [A, B]
+  rf_labels: set                   # Roboflow photos' labels in make train-own: set (their own scores) or team (TEAM_SCORES.csv, make devscores)
+  good_model: own_score_crop       # the model the demo and make field use (models/<name>.joblib); chosen 2026-12-08             # make field: who must score every photo before results are shown (set before scoring)

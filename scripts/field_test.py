@@ -8,8 +8,8 @@
 Protocol (so the result is an honest real-world test):
 
 1. **One frozen model.** The model is ``models/<--model>.joblib`` (default
-   own_good_crop: own photos, cup crops). Its SHA-256 is written next to every
-   prediction. If the model file changes after the first prediction, the run
+   ``external.good_model``: own_score_crop, the score model on cup crops).
+   Its SHA-256 is written next to every prediction. If the model file changes after the first prediction, the run
    stops: a field test uses one model from start to finish.
 2. **Predictions before labels.** New photos are predicted as soon as they are
    imported, and appended to results/field/predictions.csv. Existing rows are
@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import import_dev as imp  # noqa: E402
 import train_external as te  # noqa: E402
 
-from latte.goodmodel import DEFAULT_GOOD_MODEL, GoodScorer, ModelUnavailable, ext_params  # noqa: E402
+from latte.goodmodel import GoodScorer, ModelUnavailable, ext_params  # noqa: E402
 from latte.io import DEFAULT_CONFIG, _atomic_write_csv, cfg_path, load_config  # noqa: E402
 
 PRED_COLS = ["dev_id", "p_good", "pred", "input", "seen_cosine", "seen_crop_cosine", "seen_id", "in_training",
@@ -429,7 +429,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--add", type=Path, metavar="SRC", help="a folder or .zip of new photos to add first")
-    ap.add_argument("--model", default=DEFAULT_GOOD_MODEL, help=f"models/<name>.joblib (default {DEFAULT_GOOD_MODEL})")
+    ap.add_argument("--model", default=None,
+                    help="models/<name>.joblib (default: external.good_model in the config)")
     ap.add_argument("--restart", action="store_true",
                     help="delete the predictions and predict again (only before any score exists)")
     ap.add_argument("--labels-changed", action="store_true",

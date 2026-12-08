@@ -10,10 +10,15 @@ crops). A new photo goes through exactly the steps used in training:
    else a central disk of radius 40% of the shorter side (``cup_crop``);
 3. the rotation-averaged embedding from the same network the model was trained
    on, never a fallback network;
-4. ``pipeline.predict_proba``.
+4. ``pipeline.predict_proba`` (and, for a score model, ``pipeline.predict_score``).
 
 The output is a ranking score, not a calibrated probability: the logistic
-regression was trained with balanced class weights on few cups.
+regression was trained with balanced class weights on few cups. A score model
+(``ScoreModel``, ``make train-own ARGS="--own-only --crop --regress"``) learns
+the 1-10 score instead; its P(good) comes from a balanced logistic fit on its
+cross-validated predicted scores, so it is a ranking score too.
+
+Which bundle the demo and ``make field`` use is ``external.good_model``.
 
 ``seen`` compares the photo with the photos the model was trained on (the
 own photos whose SHA-256 the bundle lists, else all of data/own_test): the
@@ -41,17 +46,93 @@ from latte.preprocess import prepare_cfg, preprocess_params
 EXTERNAL_DEFAULTS = {"name": "latte-art-hearts", "good_threshold": 6, "outer_folds": 5, "inner_folds": 3,
                      "repeats": 10, "permutations": 100, "perm_repeats": 3, "dup_cosine": 0.93, "bootstrap_n": 2000,
                      "crop_min_confidence": 0.3, "crop_dup_cosine": 0.97,
-                     "field_raters": ["A", "B"]}
+                     "field_raters": ["A", "B"], "good_model": "own_good_crop", "rf_labels": "set"}
 
-DEFAULT_GOOD_MODEL = "own_good_crop"
+DEFAULT_GOOD_MODEL = EXTERNAL_DEFAULTS["good_model"]  # used when the config doesn't name one
+SCORE_ALPHAS = [1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0]  # grids.score_ridge_alpha when the config has none
 # The cross-validation summary that make train-own writes next to each model.
 RESULTS_JSON = {"own_good_crop": "own_only_crop.json", "own_good": "own_only.json",
+                "own_score_crop": "own_only_crop_score.json", "own_score": "own_only_score.json",
+                "latte_score_crop": "external_combined_crop_score.json", "latte_score": "external_combined_score.json",
                 "latte_good_crop": "external_combined_crop.json", "latte_good": "external_combined.json",
                 "external_good_crop": "external_good_crop.json", "external_good": "external_good.json"}
 
 
 def ext_params(cfg: dict[str, Any]) -> dict[str, Any]:
     return {**EXTERNAL_DEFAULTS, **(cfg.get("external") or {})}
+
+
+def good_model_name(cfg: dict[str, Any]) -> str:
+    """The bundle in models/ that the demo and make field use (external.good_model)."""
+    return str(ext_params(cfg)["good_model"])
+
+
+class ScoreModel:
+    """Ridge regression on the 1-10 score; P(good) from a logistic fit on cross-validated predicted scores.
+
+    ``fit(X, score, groups)``:
+
+    1. folds: stratified group k-fold over cups (``inner_folds``, fewer if a
+       class has fewer cups), stratified on good = score >= ``threshold``;
+    2. alpha: the value in ``alphas`` with the lowest mean squared error of the
+       out-of-fold predicted scores (standardise, then ridge);
+    3. the regression refitted on everything with that alpha;
+    4. P(good): a logistic regression (balanced class weights, like the
+       good / not-good classifier) of good on the out-of-fold predicted scores
+       of step 2. If its slope is not positive, the inner folds found no usable
+       link between predicted score and good, and P(good) is 0.5 for every photo.
+
+    Nothing outside ``X``, ``score`` and ``groups`` is used, so it nests inside
+    an outer cross-validation without leakage.
+    """
+
+    def __init__(self, alphas: list[float] | None = None, threshold: int = 6, inner_folds: int = 3,
+                 seed: int = 42):
+        self.alphas = [float(a) for a in (alphas or SCORE_ALPHAS)]
+        self.threshold, self.inner_folds, self.seed = int(threshold), int(inner_folds), int(seed)
+
+    @staticmethod
+    def _ridge(alpha: float):
+        from sklearn.linear_model import Ridge
+        from sklearn.pipeline import Pipeline
+        from sklearn.preprocessing import StandardScaler
+
+        return Pipeline([("scale", StandardScaler()), ("reg", Ridge(alpha=alpha))])
+
+    def fit(self, X: np.ndarray, score: np.ndarray, groups: np.ndarray) -> "ScoreModel":
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.model_selection import StratifiedGroupKFold
+
+        X, score, groups = np.asarray(X, float), np.asarray(score, float), np.asarray(groups)
+        y = (score >= self.threshold).astype(int)
+        if len(np.unique(y)) < 2:
+            raise ValueError("ScoreModel needs both good and not-good photos")
+        n = max(2, min(self.inner_folds, *(len(np.unique(groups[y == c])) for c in (0, 1))))
+        splits = list(StratifiedGroupKFold(n, shuffle=True, random_state=self.seed).split(X, y, groups))
+        best: tuple[float, float, np.ndarray] | None = None
+        for a in self.alphas:
+            oof = np.empty(len(score))
+            for tr, te in splits:
+                oof[te] = self._ridge(a).fit(X[tr], score[tr]).predict(X[te])
+            mse = float(np.mean((oof - score) ** 2))
+            if best is None or mse < best[0]:
+                best = (mse, a, oof)
+        assert best is not None
+        self.inner_mse_, self.alpha_, self.inner_pred_ = best
+        self.reg_ = self._ridge(self.alpha_).fit(X, score)
+        cal = LogisticRegression(class_weight="balanced", max_iter=5000).fit(self.inner_pred_[:, None], y)
+        self.flat_ = bool(cal.coef_[0, 0] <= 0)
+        self.cal_ = cal
+        return self
+
+    def predict_score(self, X: np.ndarray) -> np.ndarray:
+        """The predicted 1-10 score (not clipped to 1-10)."""
+        return self.reg_.predict(np.asarray(X, float))
+
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        s = self.predict_score(X)
+        p = np.full(len(s), 0.5) if self.flat_ else self.cal_.predict_proba(s[:, None])[:, 1]
+        return np.column_stack([1 - p, p])
 
 
 def crop_key(cfg: dict[str, Any]) -> str:
@@ -128,6 +209,7 @@ class GoodResult:
     how: str  # "rim", "centre" or "whole"
     circle: Circle | None  # the circle the crop used (None for a whole-photo model)
     crop: np.ndarray  # what the model saw
+    score_pred: float | None = None  # a score model's predicted score: shrunk toward the mean, a ranking only
     seen: Seen | None = None  # None: not checked (the model wasn't trained on own photos)
     seen_error: str = ""  # why the check couldn't run
 
@@ -139,13 +221,15 @@ def _unit(X: np.ndarray) -> np.ndarray:
 class GoodScorer:
     """A saved good / not-good bundle plus the network it needs, checked against the current settings."""
 
-    def __init__(self, cfg: dict[str, Any], name: str = DEFAULT_GOOD_MODEL):
+    def __init__(self, cfg: dict[str, Any], name: str | None = None):
         import joblib
 
+        name = name or good_model_name(cfg)
         self.cfg, self.name = cfg, name
         self.path = cfg_path(cfg, "models_dir") / f"{name}.joblib"
         if not self.path.exists():
-            raise ModelUnavailable(f"{self.path} not found. Train it with: make train-own ARGS=\"--own-only --crop\"")
+            how = "--own-only --crop --regress" if "score" in name else "--own-only --crop"
+            raise ModelUnavailable(f"{self.path} not found. Train it with: make train-own ARGS=\"{how}\"")
         self.bundle: dict[str, Any] = joblib.load(self.path)
         self.sha = file_sha(self.path)
         b = self.bundle
@@ -257,8 +341,10 @@ class GoodScorer:
         """Score one photo that has been processed like an import (see latte.inference.as_ingested)."""
         img, how, circle = self.model_input(rgb)
         x = self.embed(img)
-        p = float(self.bundle["pipeline"].predict_proba(x[None])[0, 1])
-        res = GoodResult(p, p >= 0.5, how, circle, img)
+        pipe = self.bundle["pipeline"]
+        p = float(pipe.predict_proba(x[None])[0, 1])
+        s = float(pipe.predict_score(x[None])[0]) if hasattr(pipe, "predict_score") else None
+        res = GoodResult(p, p >= 0.5, how, circle, img, score_pred=s)
         if check_seen and self.trained_on_own:
             try:
                 whole = self.embed(rgb) if self.crop else x

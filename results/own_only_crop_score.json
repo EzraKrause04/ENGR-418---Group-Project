@@ -1,0 +1,59 @@
+{
+  "created": "2026-12-08T09:50:39",
+  "model_sha256": "9267e1f9956e48f8232bd9a7aa12ec0a3496c7f7472de51a5a4a472d9ee0e046",
+  "n_roboflow": 0,
+  "n_own": 55,
+  "own_cups": 35,
+  "n_groups": 35,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "good_threshold": 6,
+  "own_labels": "mean of score_A and score_B (team only)",
+  "params": {
+    "outer_folds": 5,
+    "inner_folds": 3,
+    "repeats": 10,
+    "permutations": 100,
+    "perm_repeats": 3,
+    "dup_cosine": 0.93,
+    "bootstrap_n": 2000
+  },
+  "alpha_chosen_counts": {
+    "100.0": 5,
+    "1000.0": 44,
+    "10000.0": 1
+  },
+  "final_alpha": 1000.0,
+  "final_flat": false,
+  "seed": 42,
+  "quick": false,
+  "target": "1-10 score (ridge regression)",
+  "metrics": {
+    "own: balanced accuracy": {
+      "estimate": 0.6571428571428571,
+      "ci_low": 0.5105518353174603,
+      "ci_high": 0.7810469089779434,
+      "p_value": null,
+      "n": 55
+    },
+    "own: ROC AUC": {
+      "estimate": 0.73,
+      "ci_low": 0.5636575983829717,
+      "ci_high": 0.860813492063492,
+      "p_value": null,
+      "n": 55
+    },
+    "own: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.6714285714285714,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.0297029702970297,
+      "n": 55
+    }
+  },
+  "input": "cup crop",
+  "crops": {
+    "rim": 54,
+    "centre": 1
+  },
+  "trained_on": "own only"
+}

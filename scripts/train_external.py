@@ -61,6 +61,27 @@ the same cross-validation on the team's scored photos alone (no Roboflow
 photos), so the labels follow one definition of "good". Outputs X3_own*.csv,
 figures/X3_own*_own.png, results/own_only*.json and models/own_good*.joblib.
 
+The Roboflow photos with the team's own scores (``make devscores``, then
+``external.rf_labels: team``): ``--dev-sheets`` writes
+data/dev_external/<set>/TEAM_SCORES.csv (dev_id, score_A, score_B, in a
+shuffled order; gitignored like the photos) and numbered score sheets in
+results/qa/dev/scores/ (gitignored) that show only ids, never the set's own
+scores. With ``rf_labels: team``, combined training uses the mean of the team's
+scores for every Roboflow photo instead of the set's scores, refuses to run
+while any is unscored, and its outputs and model get a ``_team`` suffix.
+
+Predicting the score (``--regress``, with ``--with-own``): instead of the
+good / not-good classifier, ``latte.goodmodel.ScoreModel`` learns the 1-10
+score itself (standardise, then ridge regression; alpha chosen in the inner
+folds over ``grids.score_ridge_alpha`` by out-of-fold squared error), and
+P(good) comes from a balanced logistic fit on the inner out-of-fold predicted
+scores. Chosen by the students on 2026-12-08 as the model for the demo and the
+field test, before any field-test cup existed. The outer folds, repeats,
+bootstrap and permutation test are unchanged (scores are shuffled between whole
+cups); the out-of-fold table adds each photo's predicted score. Outputs get a
+``_score`` suffix (X3_own_crop_score*.csv, own_only_crop_score.json) and the
+model is models/own_score*.joblib (latte_score* with the Roboflow photos).
+
 Outputs: results/tables/X1_external_good.csv (metrics), X1_external_oof.csv
 (per image), results/figures/X1_external.png, results/external_good.json.
 The images are gitignored, so ``make repro`` can't rerun this; it isn't part of
@@ -90,7 +111,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from latte.embed import embed_params, load_embedder, rotation_average
-from latte.goodmodel import EXTERNAL_DEFAULTS, cache_tag, crop_key, cup_crop, ext_params, file_sha  # noqa: F401
+from latte.goodmodel import (EXTERNAL_DEFAULTS, SCORE_ALPHAS, ScoreModel, cache_tag, crop_key,  # noqa: F401
+                             cup_crop, ext_params, file_sha)
 from latte.io import DEFAULT_CONFIG, _atomic_write_csv, cfg_path, load_config, load_rgb
 
 # ---------------------------------------------------------------------------
@@ -113,6 +135,39 @@ def load_set(folder: Path, threshold: int) -> pd.DataFrame:
     s["score"] = s["score"].astype(int)
     s["good"] = (s["score"] >= threshold).astype(int)
     return s.sort_values("dev_id").reset_index(drop=True)
+
+
+TEAM_SCORES = "TEAM_SCORES.csv"
+
+
+def team_dev_scores(cfg: dict[str, Any], folder: Path, ids: list[str]) -> tuple[pd.DataFrame, Path]:
+    """The team's own scores for the Roboflow photos (score_A, score_B); blank rows added in a shuffled order."""
+    path = folder / TEAM_SCORES
+    if not path.exists():  # first time: a fixed random order, so the file doesn't follow the set's score folders
+        ids = [ids[i] for i in np.random.default_rng(int(cfg["seed"])).permutation(len(ids))]
+        _atomic_write_csv(pd.DataFrame({"number": range(1, len(ids) + 1), "dev_id": ids, "score_A": "",
+                                        "score_B": ""}), path)  # number = the number on the score sheets
+    return own_scores(cfg, ids, path, set_name=f"{folder.name} (Roboflow)")
+
+
+def dev_sheets(cfg: dict[str, Any]) -> int:
+    """make devscores: the team's blind score file and numbered sheets for the Roboflow photos."""
+    ep = ext_params(cfg)
+    folder = cfg_path(cfg, "dev_external") / ep["name"]
+    try:
+        rf = load_set(folder, int(ep["good_threshold"]))
+        s, path = team_dev_scores(cfg, folder, rf["dev_id"].tolist())
+    except (FileNotFoundError, ValueError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 1
+    sheets = score_sheets(cfg, s, folder, sub="dev/scores")  # under results/qa/dev/: gitignored
+    done = int(s["score_A"].notna().sum())
+    print(f"{len(s)} Roboflow photos; {done} have score_A, {int(s['score_B'].notna().sum())} have score_B.")
+    if sheets:
+        print(f"Score sheets: {len(sheets)} in {sheets[0].parent} (numbered in the order of {path}).")
+    print(f"Write each rater's 1-10 rubric score in {path} (score_A / score_B). Don't open SCORES.csv or "
+          "MANIFEST.csv: they hold the set's own scores. Then set external.rf_labels: team and run make train-own.")
+    return 0
 
 
 def file_hash(p: Path) -> str:
@@ -200,6 +255,24 @@ def nested_oof(X: np.ndarray, y: np.ndarray, groups: np.ndarray, Cs: list[float]
         prob[te] = search.predict_proba(X[te])[:, 1]
         chosen.append(float(search.best_params_["clf__C"]))
     return prob, chosen
+
+
+def nested_oof_score(X: np.ndarray, score: np.ndarray, threshold: int, groups: np.ndarray, alphas: list[float],
+                     outer: int, inner: int, seed: int) -> tuple[np.ndarray, np.ndarray, list[float]]:
+    """Out-of-fold P(good) and predicted score for one repeat of a ScoreModel, and the alpha chosen per fold.
+
+    The outer folds are the same as nested_oof's (stratified on good, grouped by cup), so the two models are
+    compared on identical splits.
+    """
+    y = (score >= threshold).astype(int)
+    prob, pred = np.full(len(y), np.nan), np.full(len(y), np.nan)
+    chosen = []
+    for k, (tr, te) in enumerate(StratifiedGroupKFold(outer, shuffle=True, random_state=seed).split(X, y, groups)):
+        m = ScoreModel(alphas, threshold, inner, seed + 1000 + k).fit(X[tr], score[tr], groups[tr])
+        prob[te] = m.predict_proba(X[te])[:, 1]
+        pred[te] = m.predict_score(X[te])
+        chosen.append(m.alpha_)
+    return prob, pred, chosen
 
 
 def permute_by_group(y: np.ndarray, groups: np.ndarray, rng: np.random.Generator,
@@ -482,7 +555,8 @@ def score_sheets(cfg: dict[str, Any], s: pd.DataFrame, folder: Path, sub: str = 
                 im.thumbnail((T - 8, T - 8))
             x, y = (i % cols) * T, (i // cols) * (T + 34)
             sheet.paste(im, (x + (T - im.width) // 2, y + (T - im.height) // 2))
-            d.text((x + 8, y + T + 4), f"{page + i + 1}. {dev_id}", fill="black", font=font)
+            label = dev_id if len(dev_id) <= 22 else dev_id[:8] + "…"  # long ids would run into the next photo
+            d.text((x + 8, y + T + 4), f"{page + i + 1}. {label}", fill="black", font=font)
         path = out_dir / f"score_sheet_{page // per + 1:02d}.jpg"
         sheet.save(path, quality=85)
         paths.append(path)
@@ -669,7 +743,8 @@ def own_test(cfg: dict[str, Any], bundle: dict[str, Any]) -> int:
 # ---------------------------------------------------------------------------
 
 
-def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, own_only: bool = False) -> int:
+def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, own_only: bool = False,
+                 regress: bool = False) -> int:
     """Train on the Roboflow photos plus the team's own scored photos, and test by cross-validation.
 
     Own photos are labelled by the team only (mean of score_A and score_B; never
@@ -684,9 +759,18 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
     if quick:
         ep = {**ep, "repeats": 2, "permutations": 20, "perm_repeats": 1, "bootstrap_n": 200}
     thr = int(ep["good_threshold"])
-    sfx = "_crop" if crop else ""
+    crop_sfx = "_crop" if crop else ""
+    team_rf = not own_only and str(ep["rf_labels"]) == "team"  # the team's scores for the Roboflow photos
+    if str(ep["rf_labels"]) not in ("set", "team"):
+        print(f"ERROR: external.rf_labels must be 'set' or 'team', not {ep['rf_labels']!r}.", file=sys.stderr)
+        return 1
+    sfx = crop_sfx + ("_score" if regress else "") + ("_team" if team_rf else "")  # tables and record
     base, rec_name, model_name = (("X3_own", "own_only", "own_good") if own_only
                                   else ("X2_combined", "external_combined", "latte_good"))
+    if regress:
+        model_name = model_name.replace("_good", "_score")
+    if team_rf:
+        model_name += "_team"  # the model is <name><crop_sfx>
     rf_folder = cfg_path(cfg, "dev_external") / ep["name"]
     own_folder = cfg_path(cfg, "own_test")
     if own_only:
@@ -697,6 +781,21 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
         except FileNotFoundError as e:
             print(f"ERROR: {e}", file=sys.stderr)
             return 1
+        if team_rf:
+            try:
+                ts, ts_p = team_dev_scores(cfg, rf_folder, rf["dev_id"].tolist())
+            except ValueError as e:
+                print(f"ERROR: {e}", file=sys.stderr)
+                return 1
+            team = ts.set_index("dev_id")[["score_A", "score_B"]].mean(axis=1)
+            missing = int(team.reindex(rf["dev_id"]).isna().sum())
+            if missing:
+                print(f"ERROR: external.rf_labels is 'team' but {missing} of {len(rf)} Roboflow photos have no team "
+                      f"score in {ts_p}. Run make devscores and score them, or set external.rf_labels: set.",
+                      file=sys.stderr)
+                return 1
+            rf["score"] = team.reindex(rf["dev_id"]).to_numpy()
+            rf["good"] = (rf["score"] >= thr).astype(int)
     photos = sorted(own_folder.glob("own_*.jpg")) if own_folder.exists() else []
     if not photos:
         print("ERROR: no own photos in data/own_test. Add them with make owntest SRC=<folder>.", file=sys.stderr)
@@ -750,12 +849,23 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
           f"{int(own_y.sum())} good, {int(len(own_y) - own_y.sum())} not by the team's scores); "
           f"input: {'cup crops' if crop else 'whole photos'}.{crop_note(how)}")
     Cs = [float(c) for c in cfg["grids"]["logreg_C"]]
+    alphas = [float(a) for a in (cfg.get("grids") or {}).get("score_ridge_alpha", SCORE_ALPHAS)]
+    score = df["score"].to_numpy(float)
 
-    probs, chosen = [], []
+    def oof_once(labels: np.ndarray, r: int, sc: np.ndarray | None = None) -> tuple[np.ndarray, list[float], Any]:
+        """One repeat: (P(good), chosen C or alpha, predicted scores or None). sc = scores for --regress."""
+        if regress:
+            pr, ps, ch = nested_oof_score(X, score if sc is None else sc, thr, groups, alphas, outer, inner, seed + r)
+            return pr, ch, ps
+        pr, ch = nested_oof(X, labels, groups, Cs, outer, inner, seed + r)
+        return pr, ch, None
+
+    probs, chosen, preds = [], [], []
     for r in range(int(ep["repeats"])):
-        prob, c = nested_oof(X, y, groups, Cs, outer, inner, seed + r)
+        prob, c, ps = oof_once(y, r)
         probs.append(prob)
         chosen += c
+        preds.append(ps)
     mean_prob = np.mean(probs, axis=0)
 
     def subset_rows(name: str, mask: np.ndarray) -> list[dict[str, Any]]:
@@ -784,10 +894,12 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
     rng = np.random.default_rng(seed)
     null_all, null_own = [], []
     for i in range(int(ep["permutations"])):
-        y_perm = y.copy()
+        # --regress shuffles the scores (good follows from them); otherwise the good / not-good labels.
+        perm = score.copy() if regress else y.copy()
         for sname in ("roboflow", "own"):
-            y_perm = permute_by_group(y_perm, groups, rng, mask=src == sname)
-        oofs = [nested_oof(X, y_perm, groups, Cs, outer, inner, seed + r)[0] for r in range(k)]
+            perm = permute_by_group(perm, groups, rng, mask=src == sname)
+        y_perm = (perm >= thr).astype(int) if regress else perm
+        oofs = [oof_once(y_perm, r, perm if regress else None)[0] for r in range(k)]
         null_all.append(float(np.mean([metrics(y_perm, q)["bal_acc"] for q in oofs])))
         null_own.append(float(np.mean([metrics(y_perm[own_m], q[own_m])["bal_acc"] for q in oofs])))
         if (i + 1) % 25 == 0:
@@ -804,17 +916,25 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
     tables = cfg_path(cfg, "tables_dir")
     _atomic_write_csv(table.round(4), tables / f"{base}{sfx}.csv")
     oof = df.assign(group=groups, input=how, p_good=mean_prob.round(4), pred=(mean_prob >= 0.5).astype(int))
+    if regress:
+        oof["score_pred"] = np.mean(preds, axis=0).round(3)
     _atomic_write_csv(oof, tables / f"{base}{sfx}_oof.csv")
 
-    final = make_search(Cs, max(2, min(inner, len(np.unique(groups)))), seed)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        final.fit(X, y, groups=groups)
+    if regress:
+        final_model: Any = ScoreModel(alphas, thr, inner, seed).fit(X, score, groups)
+        final_param = {"final_alpha": final_model.alpha_, "final_flat": final_model.flat_}
+    else:
+        final = make_search(Cs, max(2, min(inner, len(np.unique(groups)))), seed)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            final.fit(X, y, groups=groups)
+        final_model, final_param = final.best_estimator_, {"final_C": float(final.best_params_["clf__C"])}
     models_dir = cfg_path(cfg, "models_dir")
     models_dir.mkdir(parents=True, exist_ok=True)
     created = dt.datetime.now().isoformat(timespec="seconds")  # one timestamp for the model and its record
-    model_p = models_dir / f"{model_name}{sfx}.joblib"
-    joblib.dump({"pipeline": final.best_estimator_, "embed_model": used_rf,
+    model_p = models_dir / f"{model_name}{crop_sfx}.joblib"
+    joblib.dump({"pipeline": final_model, "embed_model": used_rf,
+                 "target": "1-10 score (ridge)" if regress else "good / not-good (logistic)",
                  "rotations": [int(r) for r in embed_params(cfg)["rotations"]], "good_threshold": thr,
                  "input": "cup crop" if crop else "whole photo", "crop": crop,
                  "crop_key": crop_key(cfg) if crop else None,
@@ -827,8 +947,12 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
               "good_threshold": thr, "own_labels": "mean of score_A and score_B (team only)",
               "params": {kk: ep[kk] for kk in ("outer_folds", "inner_folds", "repeats", "permutations",
                                                "perm_repeats", "dup_cosine", "bootstrap_n")},
-              "C_chosen_counts": pd.Series(chosen).value_counts().sort_index().to_dict(),
-              "final_C": float(final.best_params_["clf__C"]), "seed": seed, "quick": quick,
+              ("alpha_chosen_counts" if regress else "C_chosen_counts"):
+                  pd.Series(chosen).value_counts().sort_index().to_dict(),
+              **final_param, "seed": seed, "quick": quick,
+              "target": "1-10 score (ridge regression)" if regress else "good / not-good (logistic regression)",
+              "roboflow_labels": None if own_only else ("team (mean of score_A and score_B)" if team_rf
+                                                        else "the set's own scores (one unknown rater)"),
               "metrics": {f"{r['photos']}: {r['metric']}": {kk: r[kk] for kk in ("estimate", "ci_low", "ci_high",
                                                                                 "p_value", "n")} for r in rows}}
     record["input"] = "cup crop" if crop else "whole photo"
@@ -851,8 +975,15 @@ def run_combined(cfg: dict[str, Any], quick: bool = False, crop: bool = False, o
         r = t.loc[(name, f"permutation test: balanced accuracy, mean of {k} repeats")]
         print(f"Permutation test, {label}: {r['estimate']:.3f} vs shuffled {r['chance']:.3f}; "
               f"p = {r['p_value']:.3g} (n = {ep['permutations']}).")
+    if regress:
+        o_all = oof[oof["source"] == "own"]
+        rho = spearmanr(o_all["score_pred"], o_all["score"]).statistic
+        print(f"Predicted vs actual score, your photos: Spearman {rho:.3f} (out of fold, mean of repeats).")
+        if final_model.flat_:
+            print("NOTE: in the final fit's inner folds the predicted score didn't track good / not-good, so the "
+                  "saved model gives P(good) = 0.5 for every photo.")
     print(f"Wrote {tables / f'{base}{sfx}.csv'}, {base}{sfx}_oof.csv, figures/{base}{sfx}_own.png, "
-          f"{out_json.name} and models/{model_name}{sfx}.joblib.")
+          f"{out_json.name} and models/{model_name}{crop_sfx}.joblib.")
     return 0
 
 
@@ -900,10 +1031,17 @@ def main(argv: list[str] | None = None) -> int:
                     help="with --with-own: train and test on the team's own photos only (outputs X3_own*)")
     ap.add_argument("--with-own", action="store_true",
                     help="train on the Roboflow photos plus the team's scored own photos (make train-own)")
+    ap.add_argument("--regress", action="store_true",
+                    help="with --with-own: learn the 1-10 score (ridge) instead of good / not-good "
+                         "(outputs get a _score suffix; model own_score*/latte_score*)")
+    ap.add_argument("--dev-sheets", action="store_true",
+                    help="make devscores: the team's blind score file and sheets for the Roboflow photos")
     ap.add_argument("--test-only", action="store_true",
                     help="don't retrain: score the saved model on the own test photos (make test-ext)")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
+    if args.dev_sheets:
+        return dev_sheets(cfg)
     if args.test_only:
         bundle = load_bundle(cfg, args.crop)
         if bundle is None:
@@ -915,8 +1053,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.own_only and not args.with_own:
         print("ERROR: --own-only goes with --with-own (make train-own ARGS=--own-only).", file=sys.stderr)
         return 1
+    if args.regress and not args.with_own:
+        print("ERROR: --regress goes with --with-own (make train-own ARGS=\"--own-only --crop --regress\").",
+              file=sys.stderr)
+        return 1
     if args.with_own:
-        return run_combined(cfg, args.quick, args.crop, args.own_only)
+        return run_combined(cfg, args.quick, args.crop, args.own_only, args.regress)
     return run(cfg, args.quick, args.crop)
 
 

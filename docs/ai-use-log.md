@@ -548,3 +548,100 @@ anything it can't know (especially "Changed by hand").
   - Now 19 of 20 zoomed copies of training photos are flagged. The one missed had its rim found differently, so the model saw a different crop.
 - **Files created or changed:** `src/latte/goodmodel.py`, `scripts/field_test.py`, `scripts/train_external.py`, `scripts/import_dev.py`, `app/demo.py`, `configs/default.yaml`, `Makefile`, `.gitignore`, `README.md`, `tests/test_field_test.py`, this log.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+## 2026-12-05: How could the own-photo model get better? (exploratory, nothing changed)
+
+- **Asked:** "How do we train the model, we need to make it better."
+- **Claude did:** an exploratory comparison on the same 51 photos, using the same cached DINOv2 embeddings and the same cup groups (grouped 5-fold CV, 10 repeats, labels = score_A only). The script ran from a temporary folder and is not in the repo. None of these numbers is a reported result, and they add 9 more configurations to the ones already tried on these photos.
+  - Mean AUC (all photos / hearts only):
+    - Logistic regression on good / not-good, as now: crop 0.69 / 0.60, whole photo 0.68 / 0.57.
+    - Ridge regression on the 1–10 score: crop 0.72 / 0.66, whole photo 0.70 / 0.64, crop+whole 0.73 / 0.64.
+    - 5-nearest-neighbour score: crop 0.71 / 0.67, crop+whole 0.73 / 0.70.
+  - Every difference is within the noise: the SD across repeats is 0.03–0.06, and the cup bootstrap CI is about ±0.15.
+  - Learning curve (ridge, crop), with training cups per fold cut to 40 / 60 / 80 / 100 %: AUC 0.66 / 0.69 / 0.69 / 0.71. It rises slowly.
+  - 4 of the 14 cups with repeat shots have scores that differ by 4 or more.
+- **Conclusion given to the student:** the main limits are the labels and the number of hearts, not the classifier. Suggested next steps:
+  - score_B from Rater B;
+  - one score per cup;
+  - more heart cups in the middle of the range;
+  - optionally, predict the score instead of good / not-good, chosen before testing on new cups.
+- **Files created or changed:** this log.
+- **Changed by hand afterwards:** _(student to fill in)_
+
+## 2026-12-05: 4 new own photos imported (3 cups, taken after the Dec 3 freeze)
+
+- **Asked:** add the new photos from Downloads to own_test.
+- **Claude did:**
+  - Checked the photos first: 4 iPhone photos taken 2026-12-05, with no download origin and no GPS. They show 3 cups; IMG_1457 and IMG_1458 are two shots of one cup.
+  - Imported them with `make owntest`: EXIF stripped, resized and renamed to own_7e7397fe88, own_febcfcd68c (same cup), own_c7c9ed98cd and own_5bcc229e18.
+  - Ran `make test-ext`. It added blank score rows and rebuilt the blind score sheet `results/qa/own/score_sheet_05.jpg` (new photos are 52–55). It did not write predictions for the unscored photos, and the predictions for the 51 scored photos are unchanged.
+  - The student had also moved the original files into `data/own_test`; they still carried EXIF. Claude moved them to `data/raw_full/own_originals/` (gitignored), so only the stripped copies can be committed.
+  - Claude did not score the new photos (no score_A, score_B or score_claude).
+- **To disclose:** these photos were added after the Dec 3 data freeze (team decision).
+- **Files created or changed:** `data/own_test/` (4 photos, MANIFEST, PROVENANCE), `labels/own_test_scores.csv` (4 blank rows), `results/qa/own/score_sheet_05.jpg`, `results/external_owntest.json`, `results/tables/X1_owntest_preds.csv` (same values), this log.
+- **Changed by hand afterwards:** _(student to fill in)_
+- **Scores and retraining (same day):**
+  - The student scored the 4 new photos (score_A: 2, 7, 6, 6) in Numbers. Claude exported that file to CSV and checked that only those 4 cells changed, then copied it to `labels/own_test_scores.csv`.
+  - Claude ran `make train-own ARGS="--own-only --crop"`: 55 photos, 35 cups (20 good, 35 not).
+  - Cross-validated ROC AUC 0.676 (95% CI 0.494–0.823), balanced accuracy 0.596. The permutation p went from 0.059 to 0.188.
+  - Before, on 51 photos, AUC was 0.696 and balanced accuracy 0.647. The change is within the noise.
+  - `models/own_good_crop.joblib` was replaced. The field test has not started, so no predictions were tied to the old model.
+
+## 2026-12-05 to 12-08: Online datasets, Rater B's sheet, and the score model
+
+- **Asked:**
+  - "are there more data sets on latte art on the internet";
+  - a GitHub repo (justin-by/latte-art-classifier) to look at;
+  - where Ezra puts his scores;
+  - "lets train this thing". With no new data, the student chose, from options Claude offered, to switch to predicting the 1–10 score.
+- **Online datasets (read-only; nothing downloaded):**
+  - Claude ran a 7-agent search across Roboflow, Kaggle, Hugging Face, academic sources and open image collections, with a check of each find.
+  - There is essentially one latte-art dataset: Kaggle "latte-art-train" (460 images: heart, rosetta, swan, tulip). It has no licence; 76 files are iStock previews and the rest look web-scraped.
+  - The Roboflow sets (including latte-art-hearts, which this project used) are re-uploads of it labelled CC BY 4.0, which the uploader can't grant.
+  - Wikimedia Commons has about 236 latte-art files with real per-file licences, but no quality scores.
+  - Nothing found is both properly licensed and quality-scored.
+  - The linked GitHub repo has no images and no licence. It is a design classifier (heart / tulip / swan / rosetta) trained on the same Kaggle set, not a quality model.
+- **Rater B:** `labels/score_B_sheet.csv` (number, dev_id, blank score_B) for Ezra to fill in blind. Its numbers match the numbered photos on `results/qa/own/score_sheet_01–05.jpg`. Claude declined to fill in score_B itself or with an average of score_A and score_claude: it has to be Rater B's own judgement.
+- **Code:**
+  - `latte.goodmodel.ScoreModel`: standardise, then ridge regression on the 1–10 score.
+    - Alpha is chosen in grouped inner folds over `grids.score_ridge_alpha` by out-of-fold squared error.
+    - P(good) comes from a balanced logistic fit on the inner out-of-fold predicted scores. If that fit's slope isn't positive, P(good) is 0.5 for every photo.
+  - `scripts/train_external.py --regress` (with `--with-own`): the same outer folds, repeats, bootstrap and permutation test (scores shuffled between whole cups). Outputs get a `_score` suffix, and the model is `models/own_score_crop.joblib`.
+  - `external.good_model` (new; set to `own_score_crop`) picks the model the demo and `make field` use.
+  - In the demo, the predicted 1–10 score is deliberately not shown. Ridge pulls it toward the mean (a cup scored 8 came out at about 5.5), so only the ranking means anything.
+  - Tests: `tests/test_score_model.py` (new), the `--regress` path in `tests/test_train_external.py`, and the field-test fixture now uses the score model.
+- **Result** (`make train-own ARGS="--own-only --crop --regress"`, 55 photos, 35 cups):
+  - Cross-validated ROC AUC 0.730 (95% CI 0.564–0.861), balanced accuracy 0.657, permutation p = 0.030.
+  - Spearman between predicted and actual score: 0.46.
+  - The classifier on the same photos: AUC 0.676, p = 0.188.
+  - Among the 26 heart photos (17 cups; Claude's design tags used only to split, and the 4 new untagged photos left out): 0.71, against 0.60 for the classifier.
+- **Caveat for the report:** this model was chosen after the exploratory comparison (2026-12-05) showed ridge doing best, on these same photos. About 16 configurations have now been tried on them, so p = 0.03 is not corrected for that and is optimistic. The field test on new cups, with this model frozen, is the honest check.
+- **Files created or changed:** `src/latte/goodmodel.py`, `scripts/train_external.py`, `scripts/field_test.py`, `app/demo.py`, `configs/default.yaml`, `README.md`, `tests/test_score_model.py`, `tests/test_train_external.py`, `tests/test_field_test.py`, `labels/score_B_sheet.csv`, `results/tables/X3_own_crop_score*.csv`, `results/own_only_crop_score.json`, `results/figures/X3_own_crop_score_own.png`, this log. `models/own_score_crop.joblib` is gitignored.
+- **Changed by hand afterwards:** _(student to fill in)_
+
+## 2026-12-08: Online hearts added to the score model (test)
+
+- **Context:** the student reported that Dr. Bai said online datasets may be used to help train the models, and noted that the CLAUDE.md data rules are the team's own and can be changed. The students should record her permission (when, and how) for the report and the AI declarations.
+- **Claude did:** `make train-own ARGS="--crop --regress"`. This is the score model trained on the 72 usable Roboflow latte-art-hearts photos, scored by the set's unknown rater (already local and gitignored), plus the 55 own photos.
+  - Own photos: AUC 0.587 (95% CI 0.383–0.773), balanced accuracy 0.489, permutation p = 0.535, Spearman 0.28.
+  - Against the own-only score model: AUC 0.730, p = 0.030.
+  - Adding the online photos made the model worse on the team's cups, as both earlier combined models did. Outputs are `X2_combined_crop_score*.csv` and `results/external_combined_crop_score.json`; the model is `models/latte_score_crop.joblib`, which the demo doesn't use.
+- **Not done:** the Kaggle latte-art-train folders (in the student's Downloads) were not imported.
+  - They carry no quality scores, so a score model can't use them.
+  - Their 115 hearts are the same photos as the Roboflow set.
+  - Labelling the other designs "not good" would teach heart detection rather than heart quality.
+- **Suggested:** Rater A scores the 72 usable online hearts with the team rubric, so all the labels follow one definition. Then retrain and compare.
+
+## 2026-12-08: Score sheets for the Roboflow hearts (Rater A to score them with the rubric)
+
+- **Asked:** make a sheet so Rater A can score the 72 usable online hearts with the team rubric (Claude's suggestion, accepted).
+- **Code:**
+  - `make devscores` (`train_external.py --dev-sheets`) writes:
+    - `data/dev_external/latte-art-hearts/TEAM_SCORES.csv` (number, dev_id, score_A, score_B), in a fixed shuffled order (seed 42), so it doesn't follow the set's score folders;
+    - 6 numbered score sheets in `results/qa/dev/scores/` that show only ids, never the set's scores.
+    Both are gitignored, like the photos.
+  - `external.rf_labels` (`set` by default, or `team`) chooses which scores combined training uses for the Roboflow photos. With `team` it refuses to run while any photo is unscored, and its outputs and model get a `_team` suffix.
+  - Long ids on all score sheets are now shortened to 8 characters, because they overlapped.
+  - Test: `test_team_scores_for_the_roboflow_photos`.
+- **For blind scoring:** don't open `SCORES.csv` or `MANIFEST.csv` in that folder, because they show the set's own scores.
+- **Files created or changed:** `scripts/train_external.py`, `src/latte/goodmodel.py`, `configs/default.yaml`, `Makefile`, `README.md`, `tests/test_train_external.py`, this log.

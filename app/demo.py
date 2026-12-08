@@ -19,10 +19,12 @@ and says that no trained model exists yet. Example photos must be team-owned.
 By default they are the first usable ingested cups, which the final models
 were fitted on, and the page says so. Use ``--examples`` for held-out team photos.
 
-With the good / not-good model (``models/own_good_crop.joblib``, from
-``make train-own ARGS="--own-only --crop"``) the page also shows that model's
-verdict ("Leans good" / "Leans not good"), its score, the crop it saw, and its
-cross-validated AUC. It warns when the photo is (nearly) one the model was
+With the good / not-good model (``external.good_model``, by default
+``models/own_score_crop.joblib`` from ``make train-own ARGS="--own-only --crop --regress"``)
+the page also shows that model's verdict ("Leans good" / "Leans not good"), its
+score, the crop it saw, and its cross-validated AUC. A score model's predicted
+1-10 score is not shown: ridge pulls predictions strongly toward the mean
+(a cup scored 8 can come out near 5.5), so only its ranking is meaningful. It warns when the photo is (nearly) one the model was
 trained on, because then the answer is not a test. ``--good-model NAME`` picks
 another bundle in models/, ``--no-good`` turns it off.
 
@@ -49,7 +51,7 @@ import numpy as np  # noqa: E402
 from PIL import UnidentifiedImageError  # noqa: E402
 
 from latte.feedback import load_bundle, score_error_text  # noqa: E402
-from latte.goodmodel import DEFAULT_GOOD_MODEL, GoodResult, GoodScorer, ModelUnavailable  # noqa: E402
+from latte.goodmodel import GoodResult, GoodScorer, ModelUnavailable  # noqa: E402
 from latte.inference import Analysis, Embedder, analyse  # noqa: E402
 from latte.io import DEFAULT_CONFIG, cfg_path, cup_sort_key, load_config  # noqa: E402
 from latte.labels import available_cups  # noqa: E402
@@ -224,8 +226,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--port", type=int, default=7863)
     ap.add_argument("--examples", nargs="*", help="team-owned example photos (default: the first usable ingested cups)")
-    ap.add_argument("--good-model", default=DEFAULT_GOOD_MODEL,
-                    help=f"good / not-good bundle in models/ (default {DEFAULT_GOOD_MODEL})")
+    ap.add_argument("--good-model", default=None,
+                    help="good / not-good bundle in models/ (default: external.good_model in the config)")
     ap.add_argument("--no-good", action="store_true", help="don't show the good / not-good model")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)

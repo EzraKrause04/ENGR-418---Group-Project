@@ -1,0 +1,4 @@
+photos,metric,estimate,ci_low,ci_high,per_repeat_mean,per_repeat_sd,n,cups,chance,p_value
+own,balanced accuracy,0.6571,0.5106,0.781,0.6511,0.0503,55,35.0,0.5,
+own,ROC AUC,0.73,0.5637,0.8608,0.7027,0.0355,55,35.0,0.5,
+own,"permutation test: balanced accuracy, mean of 3 repeats",0.6714,,,,,55,,0.5077,0.0297

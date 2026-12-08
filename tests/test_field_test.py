@@ -41,7 +41,7 @@ def trained(project, cfg, tmp_path):
     cfg_path(cfg, "own_test_scores").parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"dev_id": ids, "score_A": ["8", "3"] * 6, "score_B": ""}).to_csv(cfg_path(cfg, "own_test_scores"),
                                                                                   index=False)
-    r = run_script("scripts/train_external.py", project, "--with-own", "--own-only", "--crop")
+    r = run_script("scripts/train_external.py", project, "--with-own", "--own-only", "--crop", "--regress")
     assert r.returncode == 0, r.stderr + r.stdout
     return load_config(p), src
 
@@ -59,13 +59,13 @@ def new_cups(tmp_path: Path, n: int = 6) -> Path:
 def test_scorer_matches_training_embeddings(trained):
     cfg, _ = trained
     g = GoodScorer(cfg)
-    assert g.crop and g.trained_on_own
+    assert g.name == "own_score_crop" and g.crop and g.trained_on_own
     f = sorted(cfg_path(cfg, "own_test").glob("own_*.jpg"))[0]
     rgb = load_rgb(f)
     res = g.score(rgb)
     crop, how = cup_crop(rgb, cfg)
     assert res.how == how and np.array_equal(res.crop, crop)
-    assert 0 <= res.p_good <= 1 and res.good == (res.p_good >= 0.5)
+    assert 0 <= res.p_good <= 1 and res.good == (res.p_good >= 0.5) and res.score_pred is not None
     assert res.seen.whole_id == f.stem and res.seen.whole == pytest.approx(1.0, abs=1e-6)  # recognised
     assert res.seen.crop == pytest.approx(1.0, abs=1e-6)  # (thresholds are above 1 in this test config)
     assert g.bundle["train_own_sha256"] and len(g.reference()["ids"]) == 12
@@ -163,7 +163,7 @@ def test_field_flow_is_blind_frozen_and_new_cups_only(trained, project, tmp_path
     assert preds_p.read_bytes() == before                                   # predictions were never rewritten
 
     import joblib                                                           # a different model: refused
-    mp = cfg_path(cfg, "models_dir") / "own_good_crop.joblib"
+    mp = cfg_path(cfg, "models_dir") / "own_score_crop.joblib"
     b, original = joblib.load(mp), mp.read_bytes()
     joblib.dump({**b, "created": "later"}, mp)
     r = run_script("scripts/field_test.py", project)
@@ -202,4 +202,6 @@ def test_demo_good_card(trained):
     assert "No cross-validation results" in h
     h = demo.render_good(GoodResult(0.6, True, "rim", None, res.crop, seen_error="data/own_test is empty"), g)
     assert "Couldn't check" in h
+    h = demo.render_good(GoodResult(0.6, True, "rim", None, res.crop, score_pred=5.5), g)
+    assert "5.5" not in h                                   # a shrunken predicted score would mislead
     assert demo.build_ui(cfg, None, [], good=g) is not None
