@@ -1,7 +1,7 @@
 {
-  "created": "2026-12-02T23:02:19",
+  "created": "2026-12-05T13:47:22",
   "model_trained": "2026-12-02T22:53:26",
-  "n_photos": 51,
+  "n_photos": 55,
   "good_threshold": 6,
   "embed_model": "vit_small_patch14_dinov2.lvd142m",
   "labels": {
@@ -89,5 +89,9 @@
       "n": 51,
       "chance": null
     }
+  },
+  "input": "whole photo",
+  "crops": {
+    "whole": 51
   }
 }

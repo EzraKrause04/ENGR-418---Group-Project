@@ -1,9 +1,10 @@
 {
-  "created": "2026-12-02T23:39:00",
+  "created": "2026-12-05T13:56:05",
+  "model_sha256": "e4c5671ce7059f826db67f32cad6ad278ffdd1e522557ef7f11f6ca2b3a6ab0e",
   "n_roboflow": 0,
-  "n_own": 51,
-  "own_cups": 32,
-  "n_groups": 32,
+  "n_own": 55,
+  "own_cups": 35,
+  "n_groups": 35,
   "embed_model": "vit_small_patch14_dinov2.lvd142m",
   "good_threshold": 6,
   "own_labels": "mean of score_A and score_B (team only)",
@@ -17,41 +18,41 @@
     "bootstrap_n": 2000
   },
   "C_chosen_counts": {
-    "0.01": 25,
-    "0.1": 6,
-    "1.0": 4,
-    "10.0": 6,
-    "100.0": 9
+    "0.01": 14,
+    "0.1": 5,
+    "1.0": 5,
+    "10.0": 11,
+    "100.0": 15
   },
   "final_C": 1.0,
   "seed": 42,
   "quick": false,
   "metrics": {
     "own: balanced accuracy": {
-      "estimate": 0.6470588235294117,
-      "ci_low": 0.4863182773109244,
-      "ci_high": 0.7897108733046232,
+      "estimate": 0.5964285714285714,
+      "ci_low": 0.42661471386800337,
+      "ci_high": 0.7461796724534784,
       "p_value": null,
-      "n": 51
+      "n": 55
     },
     "own: ROC AUC": {
-      "estimate": 0.6955017301038062,
-      "ci_low": 0.5184784878863827,
-      "ci_high": 0.8348099529780562,
+      "estimate": 0.6757142857142858,
+      "ci_low": 0.4943195003502021,
+      "ci_high": 0.8233148805499209,
       "p_value": null,
-      "n": 51
+      "n": 55
     },
     "own: permutation test: balanced accuracy, mean of 3 repeats": {
-      "estimate": 0.6519607843137255,
+      "estimate": 0.580952380952381,
       "ci_low": null,
       "ci_high": null,
-      "p_value": 0.0594059405940594,
-      "n": 51
+      "p_value": 0.18811881188118812,
+      "n": 55
     }
   },
   "input": "cup crop",
   "crops": {
-    "rim": 50,
+    "rim": 54,
     "centre": 1
   },
   "trained_on": "own only"
