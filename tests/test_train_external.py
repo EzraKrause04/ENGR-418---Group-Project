@@ -28,7 +28,8 @@ def small_config(project: Path) -> None:
     cfg = yaml.safe_load(p.read_text())
     cfg["embed"].update({"model": "resnet18", "pretrained": False, "threads": 2, "rotations": [0]})
     cfg["external"].update({"repeats": 2, "permutations": 3, "bootstrap_n": 50, "outer_folds": 3, "inner_folds": 2,
-                            "dup_cosine": 1.01})  # random-weight embeddings all look alike
+                            "dup_cosine": 1.01,  # random-weight embeddings all look alike
+                            "rf_labels": "set"})  # the fake Roboflow set has no TEAM_SCORES.csv
     cfg["grids"]["logreg_C"] = [0.1, 1.0]
     p.write_text(yaml.safe_dump(cfg))
 

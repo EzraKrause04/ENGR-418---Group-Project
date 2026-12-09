@@ -673,3 +673,19 @@ anything it can't know (especially "Changed by hand").
   - Tests: `tests/test_score_app.py`.
 - **Files created or changed:** `labels/own_test_scores.csv`, `scripts/train_external.py`, `app/score.py`, `Makefile`, `README.md`, `tests/test_train_external.py`, `tests/test_score_app.py`, `results/` (tables, figures, JSON records), this log.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+## 2026-12-09: Online hearts scored by Rater A, then retrained
+
+- **Asked:** "make it easy for me to score the 72 online hearts" (Claude opened `make score` in the browser pane), then "done scoring, retrain it".
+- **Rater A's scores for the 72 Roboflow hearts** (`TEAM_SCORES.csv`, gitignored): all 72 are valid. 65 are good (score ≥ 6), against 37 by the set's own rater. Agreement with the set's scores is weak: Spearman 0.32, same good / not-good call on 56%.
+- **Code / config:** `external.rf_labels: team` (the team's scores are now the default for the Roboflow photos). The fake set in the tests sets `rf_labels: set`, because it has no TEAM_SCORES.csv.
+- **Results** (Roboflow + own photos, Roboflow labels = Rater A's scores, own labels = mean of A and B; cross-validated):
+  - Score model, crop: own photos AUC 0.651 (95% CI 0.481–0.801), permutation p 0.099, Spearman 0.42. Over all photos AUC 0.812, but its shuffled baseline is 0.72, because the online photos are nearly all good and the own photos mostly not. That number mostly reflects which set a photo came from, so it isn't evidence of quality judgement.
+  - Classifier, crop: own photos AUC 0.567, p 0.238.
+  - Against the own-photo score model (the demo's): AUC 0.718, p 0.040, Spearman 0.54.
+- **Conclusion given to the student:**
+  - The team's own labels make the online photos hurt less than the set's labels did (0.65 against 0.60).
+  - They still don't help: the own-only score model stays the best and stays the model for the demo and the field test.
+  - Outputs: `X2_combined_crop_score_team*.csv`, `X2_combined_crop_team*.csv`, `results/external_combined_crop*_team.json`; the models `latte_score_team_crop.joblib` and `latte_good_team_crop.joblib` are gitignored.
+- **Files created or changed:** `configs/default.yaml`, `tests/test_train_external.py`, `results/` (the `_team` tables, figures and records), this log.
+- **Changed by hand afterwards:** _(student to fill in)_

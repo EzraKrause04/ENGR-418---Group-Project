@@ -1,0 +1,94 @@
+{
+  "created": "2026-12-09T08:03:41",
+  "model_sha256": "cdb1bcb5edc04d69916558ed91dfc8db0a1de973a359a98de6e2d965ef5f0b45",
+  "n_roboflow": 72,
+  "n_own": 55,
+  "own_cups": 35,
+  "n_groups": 104,
+  "embed_model": "vit_small_patch14_dinov2.lvd142m",
+  "good_threshold": 6,
+  "own_labels": "mean of score_A and score_B (team only)",
+  "params": {
+    "outer_folds": 5,
+    "inner_folds": 3,
+    "repeats": 10,
+    "permutations": 100,
+    "perm_repeats": 3,
+    "dup_cosine": 0.93,
+    "bootstrap_n": 2000
+  },
+  "alpha_chosen_counts": {
+    "100.0": 19,
+    "1000.0": 31
+  },
+  "final_alpha": 100.0,
+  "final_flat": false,
+  "seed": 42,
+  "quick": false,
+  "target": "1-10 score (ridge regression)",
+  "roboflow_labels": "team (mean of score_A and score_B)",
+  "metrics": {
+    "all: balanced accuracy": {
+      "estimate": 0.7816998892580288,
+      "ci_low": 0.7017584359325125,
+      "ci_high": 0.8517065746753247,
+      "p_value": null,
+      "n": 127
+    },
+    "all: ROC AUC": {
+      "estimate": 0.812015503875969,
+      "ci_low": 0.7142744087188532,
+      "ci_high": 0.8959217719345802,
+      "p_value": null,
+      "n": 127
+    },
+    "own: balanced accuracy": {
+      "estimate": 0.5511695906432749,
+      "ci_low": 0.5,
+      "ci_high": 0.6243890453908836,
+      "p_value": null,
+      "n": 55
+    },
+    "own: ROC AUC": {
+      "estimate": 0.6505847953216375,
+      "ci_low": 0.4808797909407665,
+      "ci_high": 0.801485906862745,
+      "p_value": null,
+      "n": 55
+    },
+    "roboflow: balanced accuracy": {
+      "estimate": 0.589010989010989,
+      "ci_low": 0.42857142857142855,
+      "ci_high": 0.7992706919945725,
+      "p_value": null,
+      "n": 72
+    },
+    "roboflow: ROC AUC": {
+      "estimate": 0.4571428571428572,
+      "ci_low": 0.1785591976516634,
+      "ci_high": 0.756436567164179,
+      "p_value": null,
+      "n": 72
+    },
+    "all: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.7603359173126615,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.0594059405940594,
+      "n": 127
+    },
+    "own: permutation test: balanced accuracy, mean of 3 repeats": {
+      "estimate": 0.537280701754386,
+      "ci_low": null,
+      "ci_high": null,
+      "p_value": 0.09900990099009901,
+      "n": 55
+    }
+  },
+  "input": "cup crop",
+  "crops": {
+    "rim": 92,
+    "centre": 35
+  },
+  "trained_on": "roboflow + own"
+}

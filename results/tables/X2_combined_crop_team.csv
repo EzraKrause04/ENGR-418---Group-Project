@@ -1,0 +1,9 @@
+photos,metric,estimate,ci_low,ci_high,per_repeat_mean,per_repeat_sd,n,cups,chance,p_value
+all,balanced accuracy,0.765,0.6761,0.846,0.7188,0.0329,127,104.0,0.5,
+all,ROC AUC,0.7702,0.6675,0.8652,0.7496,0.0368,127,104.0,0.5,
+own,balanced accuracy,0.5621,0.4623,0.6818,0.5298,0.0375,55,35.0,0.5,
+own,ROC AUC,0.5673,0.3833,0.7414,0.5728,0.0765,55,35.0,0.5,
+roboflow,balanced accuracy,0.5407,0.4462,0.7143,0.5166,0.0308,72,69.0,0.5,
+roboflow,ROC AUC,0.4022,0.1247,0.6985,0.4402,0.0774,72,69.0,0.5,
+all,"permutation test: balanced accuracy, mean of 3 repeats",0.7124,,,,,127,,0.6747,0.198
+own,"permutation test: balanced accuracy, mean of 3 repeats",0.52,,,,,55,,0.4721,0.2376
