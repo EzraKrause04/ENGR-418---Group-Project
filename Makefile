@@ -19,6 +19,7 @@
 #   make weights / make embed       fetch DINOv2 weights once (online); embed every cup -> features/emb_*
 #   make train / make leakcheck     experiments E0-E5 (LOSO CV) / the same on shuffled labels
 #   make final / make demo          fit the demo models / open the demo (http://127.0.0.1:7863)
+#   make report-assets / make report   report tables and figure / build report/main.pdf (needs tectonic)
 #   make coach                      reference for the demo's milk-or-pouring hints -> models/coach.json
 #   make figures / make readme      report figures F1-F8 and table T1 / fill README's Results section
 #   make agree                      inter-rater agreement tables
@@ -57,7 +58,7 @@ POURER  ?=
 BLOCKS  ?= 2
 ARGS    ?=
 
-.PHONY: help setup venv-check schedule ingest label circles qa features embed weights coach \
+.PHONY: help setup venv-check schedule ingest label circles qa features embed weights coach report report-assets \
         devset train-ext owntest test-ext train-own devscores score field agree gonogo train leakcheck final figures readme repro demo test env all clean
 
 help:
@@ -157,6 +158,12 @@ leakcheck: venv-check
 
 final: venv-check
 	$(PYTHON) scripts/fit_final.py --config $(CONFIG)
+
+report-assets: venv-check
+	$(PYTHON) scripts/report_assets.py --config $(CONFIG)
+
+report: report-assets
+	cd report && tectonic main.tex
 
 coach: venv-check
 	$(PYTHON) scripts/fit_coach.py --config $(CONFIG)

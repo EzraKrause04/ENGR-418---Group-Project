@@ -1,8 +1,8 @@
-# Report skeleton
+# Report
 
-`main.tex` is an IEEEtran conference skeleton. It holds the five section headings (Introduction, Related Work, Methods, Results, Conclusion) plus the abstract, float shells with empty captions, and hooks for the generated tables (`\gentable`) and figures (`\genfig`), and nothing else. The students write all the text, including the abstract and every caption. The generated `.tex` tables are bare `tabular`s; their only text is a LaTeX comment, which doesn't print.
+`main.tex` is the technical report (IEEEtran conference format, 5 pages) and `main.pdf` the built copy.
 
-- Regenerate the tables and figures with `make train`, `make agree` and `make figures`.
-- Build locally with `latexmk -pdf main.tex` from this folder. On Overleaf, upload `report/` and `results/` side by side so the `../results/...` paths still work.
-- If an input is missing, a boxed note names the command to run, so the document still compiles.
-- The bibliography lines are commented out until `refs.bib` has an entry you `\cite`, because BibTeX stops with an error while there is nothing to cite.
+- **Status (2026-12-11):** first draft written by Claude Code at the team's request. The team reviews, edits and rewrites it before submission, and declares the AI use individually (see `docs/ai-use-log.md`).
+- Tables and the pipeline figure come from `make report-assets` (`scripts/report_assets.py`), which copies numbers from `results/tables/*.csv`; nothing is retrained. The score plot is `results/figures/X3_own_crop_score_own.png` from `make train-own`.
+- Build: `make report` (runs `tectonic main.tex` in this folder), or upload `report/` and `results/` side by side to Overleaf.
+- References are in `refs.bib`; check every entry before submitting.

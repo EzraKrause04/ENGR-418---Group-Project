@@ -34,7 +34,6 @@ report/*.blg
 report/*.synctex.gz
 report/*.fdb_latexmk
 report/*.fls
-report/*.pdf
 
 # --- OS / editor ---------------------------------------------------------------
 .DS_Store

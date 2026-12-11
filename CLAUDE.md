@@ -27,8 +27,8 @@ This file is the project brief for Claude Code. Read it fully before starting an
 
 1. **Academic integrity.**
    - Claude Code builds code, tooling, tests, figures and results tables.
-   - Claude Code does **not** write the prose of the technical report, the README "Key findings" section, the video script, or the individual Generative AI declarations. Those must be the students' own writing.
-   - The report template may contain section headings and auto-generated tables or figures, and nothing more.
+   - **Changed 2026-12-11 (team decision, Rater B):** the course allows generative AI as long as each student declares it, so Claude Code may draft the technical report (`report/main.tex`). The students review, edit and take responsibility for it, and every drafted part is logged in `docs/ai-use-log.md`.
+   - Claude Code still does **not** write the individual Generative AI declarations and reflections; those are each student's own.
 2. **AI-use log.**
    - Keep `docs/ai-use-log.md` up to date. It is the evidence for each student's individual AI declaration.
    - At the end of every session, or after each completed build-order step, append an entry with:

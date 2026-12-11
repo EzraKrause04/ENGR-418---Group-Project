@@ -1,0 +1,11 @@
+\begin{tabular}{lllrrr}
+\toprule
+Model & Trained on & Input & AUC [95\% CI] & Bal.\ acc. & $p$ \\
+\midrule
+Logistic, good / not good & Own & Whole photo & 0.62 [0.45, 0.77] & 0.62 & 0.15 \\
+Logistic, good / not good & Own & Cup crop & 0.66 [0.49, 0.82] & 0.55 & 0.30 \\
+\textbf{Ridge on 1--10 score} & Own & Cup crop & 0.72 [0.56, 0.84] & 0.70 & 0.04 \\
+Ridge on 1--10 score & Own + Roboflow & Cup crop & 0.65 [0.48, 0.80] & 0.55 & 0.10 \\
+Logistic, good / not good & Roboflow only & Cup crop & 0.34 [0.17, 0.53] & 0.37 & -- \\
+\bottomrule
+\end{tabular}

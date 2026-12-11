@@ -717,3 +717,18 @@ anything it can't know (especially "Changed by hand").
 - **Verification:** `tests/test_coach.py` (9 tests: untrusted traces give no hints, a small heart gives a pouring hint, blurry edges a milk hint, unused rules never show, reference directions and thresholds); the full suite passes. The demo was checked in the browser on own photos: an untrusted trace gives the retake message, and a clean one gives two pouring hints with the honesty note. On the 20 clean photos, 3 of the 4 scored good get "Nothing stands out"; this is in-sample (the thresholds come from the same photos), not a test.
 - **Changed by hand afterwards:** _(student to fill in)_
 
+
+## 2026-12-11: Report first draft (report/main.tex, main.pdf)
+
+- **At the keyboard:** Rater B
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Decision:** Rater B pasted the course's project description and rubric, which allow generative AI with an individual declaration and reflection. The team rule in `CLAUDE.md` section 2 (Claude does not write report prose) was stricter than the course, and Rater B chose to drop it for the report: "drop it, just go based on the course and we'll do an ai decleration afterwards". `CLAUDE.md` rule 1 now says so; the individual declarations stay the students' own.
+- **Scoping (Rater B's answers):** photo study framing (the 120-cup plan in one line only); results = rater agreement, the best model, the milk/pouring hints, and the AI rater as a brief side note; a 2-cup live demo in the video instead of a field test; figures = agreement table, model plot, pipeline figure; Methods = pipeline and models; 5-6 pages; built as a PDF in the repo.
+- **Claude did:**
+  - `scripts/report_assets.py` and `make report-assets`: `results/figures/R1_pipeline.png` and `results/tables/R1_data.tex`, `R2_agreement.tex`, `R3_models.tex`, `R4_coach.tex`, with every number copied from the existing `results/tables/*.csv`.
+  - `report/main.tex`: the whole draft (abstract, all five sections, captions), and `report/refs.bib` (12 entries Claude chose: DINOv2, scikit-learn, AVA, NIMA, Food-101, Hough, Otsu, k-means, ridge, weighted kappa, Varma and Simon on CV bias, the Roboflow set). The team should check each reference.
+  - Numbers checked against the tables while writing; one new figure from the data: hearts were scored good in 50% of 26 photos versus 20% of 25 other designs (design tags from `labels/own_test_claude.csv`).
+  - `make report` builds `report/main.pdf` with tectonic (installed with Homebrew, with poppler to check the pages). 5 pages.
+  - `tests/test_figures.py`: the test that the report held no prose is replaced by one that checks the course's sections and that every table and figure the report uses exists. `.gitignore` no longer ignores `report/*.pdf`.
+- **Verification:** the PDF builds and all 5 pages were looked at; tests for figures, coach and README pass.
+- **Changed by hand afterwards:** _(students to fill in)_
