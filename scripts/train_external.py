@@ -63,10 +63,11 @@ figures/X3_own*_own.png, results/own_only*.json and models/own_good*.joblib.
 
 The Roboflow photos with the team's own scores (``make devscores``, then
 ``external.rf_labels: team``): ``--dev-sheets`` writes
-data/dev_external/<set>/TEAM_SCORES.csv (dev_id, score_A, score_B, in a
-shuffled order; gitignored like the photos) and numbered score sheets in
-results/qa/dev/scores/ (gitignored) that show only ids, never the set's own
-scores. With ``rf_labels: team``, combined training uses the mean of the team's
+labels/dev_team_scores.csv (``paths.dev_team_scores``: number, dev_id,
+score_A, score_B, in a shuffled order; ids and scores only, so it is committed
+while the photos stay gitignored) and numbered score sheets in
+results/qa/dev/scores/ (gitignored, they show the photos) that show only ids,
+never the set's own scores. With ``rf_labels: team``, combined training uses the mean of the team's
 scores for every Roboflow photo instead of the set's scores, refuses to run
 while any is unscored, and its outputs and model get a ``_team`` suffix.
 
@@ -112,7 +113,7 @@ from sklearn.preprocessing import StandardScaler
 
 from latte.embed import embed_params, load_embedder, rotation_average
 from latte.goodmodel import (EXTERNAL_DEFAULTS, SCORE_ALPHAS, ScoreModel, cache_tag, crop_key,  # noqa: F401
-                             cup_crop, ext_params, file_sha)
+                             cup_crop, dev_team_scores_path, ext_params, file_sha)
 from latte.io import DEFAULT_CONFIG, _atomic_write_csv, cfg_path, load_config, load_rgb
 
 # ---------------------------------------------------------------------------
@@ -137,12 +138,10 @@ def load_set(folder: Path, threshold: int) -> pd.DataFrame:
     return s.sort_values("dev_id").reset_index(drop=True)
 
 
-TEAM_SCORES = "TEAM_SCORES.csv"
-
-
 def team_dev_scores(cfg: dict[str, Any], folder: Path, ids: list[str]) -> tuple[pd.DataFrame, Path]:
     """The team's own scores for the Roboflow photos (score_A, score_B); blank rows added in a shuffled order."""
-    path = folder / TEAM_SCORES
+    path = dev_team_scores_path(cfg)
+    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():  # first time: a fixed random order, so the file doesn't follow the set's score folders
         ids = [ids[i] for i in np.random.default_rng(int(cfg["seed"])).permutation(len(ids))]
         _atomic_write_csv(pd.DataFrame({"number": range(1, len(ids) + 1), "dev_id": ids, "score_A": "",

@@ -29,7 +29,7 @@ def small_config(project: Path) -> None:
     cfg["embed"].update({"model": "resnet18", "pretrained": False, "threads": 2, "rotations": [0]})
     cfg["external"].update({"repeats": 2, "permutations": 3, "bootstrap_n": 50, "outer_folds": 3, "inner_folds": 2,
                             "dup_cosine": 1.01,  # random-weight embeddings all look alike
-                            "rf_labels": "set"})  # the fake Roboflow set has no TEAM_SCORES.csv
+                            "rf_labels": "set"})  # the fake Roboflow set has no team scores
     cfg["grids"]["logreg_C"] = [0.1, 1.0]
     p.write_text(yaml.safe_dump(cfg))
 
@@ -391,7 +391,8 @@ def test_team_scores_for_the_roboflow_photos(project, cfg, tmp_path):
 
     r = run_script("scripts/train_external.py", project, "--dev-sheets")
     assert r.returncode == 0, r.stderr + r.stdout
-    team_p = folder / "TEAM_SCORES.csv"
+    team_p = project / "labels" / "dev_team_scores.csv"
+    assert not (folder / "TEAM_SCORES.csv").exists()
     t = pd.read_csv(team_p, dtype=str, keep_default_na=False)
     assert list(t.columns) == ["number", "dev_id", "score_A", "score_B"] and len(t) == 18
     assert list(t["number"]) == [str(i) for i in range(1, 19)]

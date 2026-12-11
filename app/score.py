@@ -1,14 +1,14 @@
 """Quick 1-10 scoring page: one photo at a time, one click per photo.
 
-    make score                                   # Rater A scores the Roboflow hearts (TEAM_SCORES.csv)
+    make score                                   # Rater A scores the Roboflow hearts (labels/dev_team_scores.csv)
     make score ARGS="--rater B"                  # Rater B, same photos
     make score ARGS="--set own --rater B"        # the team's own photos (labels/own_test_scores.csv)
 
 Sets:
 
-- ``dev`` (default): the Roboflow photos in data/dev_external/<external.name>/,
-  scored into TEAM_SCORES.csv there (``make devscores`` creates it). Both are
-  gitignored.
+- ``dev`` (default): the Roboflow photos in data/dev_external/<external.name>/
+  (gitignored), scored into labels/dev_team_scores.csv (``make devscores``
+  creates it; ids and scores only, committed).
 - ``own``: data/own_test, scored into labels/own_test_scores.csv.
 
 The page shows the photo (as pixels, so no file name reaches the browser) and
@@ -35,7 +35,7 @@ import gradio as gr  # noqa: E402
 import pandas as pd  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from latte.goodmodel import ext_params  # noqa: E402
+from latte.goodmodel import dev_team_scores_path, ext_params  # noqa: E402
 from latte.io import DEFAULT_CONFIG, _atomic_write_csv, cfg_path, load_config  # noqa: E402
 from latte.labels import parse_rubric_anchors  # noqa: E402
 
@@ -73,7 +73,7 @@ def set_paths(cfg: dict[str, Any], which: str) -> tuple[Path, Path]:
     if which == "own":
         return cfg_path(cfg, "own_test_scores"), cfg_path(cfg, "own_test")
     folder = cfg_path(cfg, "dev_external") / ext_params(cfg)["name"]
-    return folder / "TEAM_SCORES.csv", folder
+    return dev_team_scores_path(cfg), folder
 
 
 class Sheet:
@@ -82,8 +82,8 @@ class Sheet:
     def __init__(self, path: Path, folder: Path, rater: str):
         self.path, self.folder, self.col = path, folder, f"score_{rater}"
         if not path.exists():
-            raise FileNotFoundError(f"{path} not found" + (" (run make devscores first)" if path.name ==
-                                                           "TEAM_SCORES.csv" else " (run make test-ext first)"))
+            raise FileNotFoundError(f"{path} not found" + (" (run make devscores first)" if "dev_team" in
+                                                           path.name else " (run make test-ext first)"))
         df = self.read()
         if "dev_id" not in df.columns or self.col not in df.columns:
             raise ValueError(f"{path} needs the columns dev_id and {self.col}")
@@ -206,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=str(DEFAULT_CONFIG))
     ap.add_argument("--set", choices=["dev", "own"], default="dev", dest="which",
-                    help="dev: the Roboflow hearts (TEAM_SCORES.csv); own: data/own_test")
+                    help="dev: the Roboflow hearts (labels/dev_team_scores.csv); own: data/own_test")
     ap.add_argument("--rater", default="A", help="A or B (the score_<rater> column)")
     ap.add_argument("--port", type=int, default=PORT)
     args = ap.parse_args(argv)

@@ -689,3 +689,20 @@ anything it can't know (especially "Changed by hand").
   - Outputs: `X2_combined_crop_score_team*.csv`, `X2_combined_crop_team*.csv`, `results/external_combined_crop*_team.json`; the models `latte_score_team_crop.joblib` and `latte_good_team_crop.joblib` are gitignored.
 - **Files created or changed:** `configs/default.yaml`, `tests/test_train_external.py`, `results/` (the `_team` tables, figures and records), this log.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+## 2026-12-10: The online photos stay out of the repo; their ids, the team's scores and how to get them go in
+
+- **Asked:** Ezra couldn't find the online photos. The student asked to put the 72 in the repo, then agreed to Claude's alternative and asked for it to be posted.
+- **Claude did not commit the 72 Roboflow photos.** The repo is public and the photos aren't the team's to republish. Claude made a private zip (`ENGR418/latte-art-hearts-72-for-Ezra.zip`, outside the repo) for the student to send to Ezra directly.
+- **Code:**
+  - The team's scores for those photos moved from the gitignored `data/dev_external/latte-art-hearts/TEAM_SCORES.csv` to `labels/dev_team_scores.csv` (new `paths.dev_team_scores`; ids and scores only, committed).
+  - `make devscores`, `make score` and the training all use it. `latte.goodmodel.dev_team_scores_path`.
+- **README:**
+  - A new "Getting the online photos" section: where to download the set, the `make devset` command that keeps the same 72, and how to train with the team's scores.
+  - The data-protocol bullets now say the online photos were used for training experiments with the instructor's OK, and are never committed.
+  - The attribution notes that the set's CC BY 4.0 is doubtful for some files.
+- **Checked:**
+  - A fresh `make devset` from the Roboflow zip, into a scratch folder, gave the same 72 photos, byte for byte, as the student's copy. The ids match `labels/dev_team_scores.csv` exactly.
+  - Retraining from the moved file gave the same numbers.
+- **Files created or changed:** `configs/default.yaml`, `src/latte/goodmodel.py`, `scripts/train_external.py`, `app/score.py`, `tests/test_train_external.py`, `tests/test_score_app.py`, `README.md`, `labels/dev_team_scores.csv`, this log.
+- **Changed by hand afterwards:** _(student to fill in)_

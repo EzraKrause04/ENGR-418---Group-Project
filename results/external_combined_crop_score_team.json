@@ -1,6 +1,6 @@
 {
-  "created": "2026-12-09T08:03:41",
-  "model_sha256": "cdb1bcb5edc04d69916558ed91dfc8db0a1de973a359a98de6e2d965ef5f0b45",
+  "created": "2026-12-10T15:35:25",
+  "model_sha256": "6d9c1e82883fd4df8262219cb0408a1b8129b5280918a04eb07bc6396bb2069f",
   "n_roboflow": 72,
   "n_own": 55,
   "own_cups": 35,

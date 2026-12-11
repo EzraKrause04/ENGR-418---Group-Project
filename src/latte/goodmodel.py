@@ -62,6 +62,13 @@ def ext_params(cfg: dict[str, Any]) -> dict[str, Any]:
     return {**EXTERNAL_DEFAULTS, **(cfg.get("external") or {})}
 
 
+def dev_team_scores_path(cfg: dict[str, Any]) -> Path:
+    """The team's own scores for the Roboflow photos (paths.dev_team_scores; ids and scores only, committed)."""
+    if "dev_team_scores" in (cfg.get("paths") or {}):
+        return cfg_path(cfg, "dev_team_scores")
+    return cfg_path(cfg, "labels_dir") / "dev_team_scores.csv"
+
+
 def good_model_name(cfg: dict[str, Any]) -> str:
     """The bundle in models/ that the demo and make field use (external.good_model)."""
     return str(ext_params(cfg)["good_model"])

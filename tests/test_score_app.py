@@ -25,15 +25,16 @@ def dev_set(cfg):
     ids = [f"img{i:02d}" for i in range(5)]
     for i, d in enumerate(ids):
         write_photo(folder / f"{d}.jpg", cup_photo(seed=i)[0])
+    cfg_path(cfg, "dev_team_scores").parent.mkdir(parents=True, exist_ok=True)
     pd.DataFrame({"number": range(1, 6), "dev_id": ids, "score_A": ["", "7", "", "", ""],
-                  "score_B": ["3", "", "", "", ""]}).to_csv(folder / "TEAM_SCORES.csv", index=False)
+                  "score_B": ["3", "", "", "", ""]}).to_csv(cfg_path(cfg, "dev_team_scores"), index=False)
     return folder
 
 
 def test_scores_are_saved_and_resume_at_the_first_unscored(cfg, dev_set):
     app = _app()
     path, folder = app.set_paths(cfg, "dev")
-    assert path == dev_set / "TEAM_SCORES.csv" and folder == dev_set
+    assert path == cfg_path(cfg, "dev_team_scores") and folder == dev_set
     s = app.Sheet(path, folder, "A")
     assert s.first_unscored() == 0 and s.first_unscored(0) == 2      # photo 2 already has score_A
     s.write(0, "9")

@@ -12,6 +12,7 @@ paths:
   dev_external: data/dev_external  # licensed dev-only images (gitignored)
   own_test: data/own_test          # the team's own test photos for make test-ext (committed)
   own_test_scores: labels/own_test_scores.csv  # their 1-10 scores, one column per rater
+  dev_team_scores: labels/dev_team_scores.csv  # the team's 1-10 scores for the Roboflow photos (ids only; committed)
   field_test: data/field_test      # new cups for the frozen-model field test, make field (committed)
   field_test_scores: labels/field_test_scores.csv  # their 1-10 scores
   field_dir: results/field         # the frozen model's predictions, written before scoring
@@ -165,5 +166,5 @@ external:
   crop_min_confidence: 0.3         # --crop: use the detected rim down to this edge support, else a central disk
   crop_dup_cosine: 0.97            # cup crops this similar = the same cup (field test and demo training-photo check)
   field_raters: [A, B]
-  rf_labels: team                  # Roboflow photos' labels in make train-own: set (their own scores) or team (TEAM_SCORES.csv, make devscores)
+  rf_labels: team                  # Roboflow photos' labels in make train-own: set (their own scores) or team (labels/dev_team_scores.csv, make devscores)
   good_model: own_score_crop       # the model the demo and make field use (models/<name>.joblib); chosen 2026-12-08             # make field: who must score every photo before results are shown (set before scoring)
