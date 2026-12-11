@@ -29,7 +29,7 @@ from latte.inference import as_ingested  # noqa: E402
 from latte.io import DEFAULT_CONFIG, cfg_path, load_config  # noqa: E402
 from latte.overlay import MAGENTA, draw_outline  # noqa: E402
 
-PIPELINE_PHOTO = "own_1bdbfdb46a"
+PIPELINE_PHOTO = "own_dcaf3c2653"  # a clear heart (Rater A 1, Rater B 5)
 AREA = {"milk": "Milk", "pouring": "Pouring", "either": "Milk or pouring"}
 
 

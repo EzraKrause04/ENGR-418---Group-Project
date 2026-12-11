@@ -732,3 +732,12 @@ anything it can't know (especially "Changed by hand").
   - `tests/test_figures.py`: the test that the report held no prose is replaced by one that checks the course's sections and that every table and figure the report uses exists. `.gitignore` no longer ignores `report/*.pdf`.
 - **Verification:** the PDF builds and all 5 pages were looked at; tests for figures, coach and README pass.
 - **Changed by hand afterwards:** _(students to fill in)_
+
+## 2026-12-11: Report revision (shorter, subjectivity of the scores, new example photo)
+
+- **At the keyboard:** Rater B
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Key prompt (summary):** "condense some parts and talk more about the subjectivity of what our model is trying to determine ... our ratings aren't identical because we each have subjective views of what looks good. also use a different photo as an example because that wasn't a heart but more of a leaf".
+- **Claude did:** rewrote `report/main.tex` (5 to 4 pages): shorter abstract, related work and methods; the subjectivity of the target in the introduction, a new results subsection "Two raters, two tastes" and the conclusion. New numbers, computed from `labels/own_test_scores.csv`: 5 of 55 photos scored identically, 15 within one point, 18 differing by 3 or more; Rater B higher on 35 photos and Rater A on 15; Rater A gave 16 scores of 1 and Rater B 2; the largest gaps (a tulip 3 vs 10, hearts 2 vs 9 and 2 vs 8); mean gap 2.7 points for middling cups against about 2.0 for clearly poor or good cups. The pipeline figure now uses a clear heart, `own_dcaf3c2653` (Rater A 1, Rater B 5), instead of the tulip-like `own_1bdbfdb46a`.
+- **Check by the team:** the report says that in some big disagreements (the tulip) one rater judged against the intended heart and the other judged the pattern on its own merits. That is Claude's reading of the scores; confirm or reword it.
+- **Changed by hand afterwards:** _(students to fill in)_

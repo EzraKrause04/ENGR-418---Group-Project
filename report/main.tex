@@ -1,10 +1,9 @@
 % Latte Coach -- ENGR 418 technical report (IEEEtran conference, 5-6 pages).
 %
-% First draft written by Claude Code on 2026-12-11 at the team's request (the course
-% allows generative AI with an individual declaration; see docs/ai-use-log.md).
-% The team reviews, edits and rewrites it before submission.
-% Tables and figures come from the repo:  make report-assets  (and the X* results).
-% Build from this folder:  tectonic main.tex   (or upload report/ and results/ to Overleaf).
+% Draft written by Claude Code on 2026-12-11 at the team's request (the course allows
+% generative AI with an individual declaration; see docs/ai-use-log.md). The team
+% reviews, edits and rewrites it before submission.
+% Tables and figures:  make report-assets  (plus the X* results).  Build:  make report
 
 \documentclass[conference]{IEEEtran}
 \usepackage{graphicx}
@@ -24,164 +23,140 @@
 \maketitle
 
 \begin{abstract}
-Home baristas learning latte art rarely get feedback beyond their own eye. We ask whether one ordinary phone
-photo of a cup is enough to (i) tell a good latte-art heart from a poor one and (ii) suggest whether the
-milk or the pouring technique is the more likely problem. We photographed and scored 55 of our own cups
-(35 distinct pours) on a 1--10 scale, blind and independently, and built a pipeline that finds the cup,
-crops the liquid surface, embeds it with a frozen self-supervised vision transformer (DINOv2) and measures
-ten handcrafted features of the milk pattern. Our two raters agreed only moderately (Spearman
-$\rho = 0.59$), which bounds what any model can learn from these labels. A ridge regression on cup-crop
-embeddings, evaluated with repeated cup-grouped cross-validation, ranked good above not-good cups with
-ROC AUC 0.72 (95\% CI 0.56--0.84, permutation $p = 0.04$), but this estimate is optimistic after model
-selection on the same photos, and most of its skill comes from telling hearts apart from other designs.
-A public set of 72 online latte photos did not help: a model trained on it ranked our cups below chance.
-For coaching, we found that on the 20 photos where the milk outline could be traced cleanly, five features
-(heart size, number of pieces, outline roughness, edge sharpness and texture) moved with our scores, and
-we turned them into rule-based ``milk'' or ``pouring'' hints that are withheld whenever the trace is not
-trustworthy. All code, data and results are public.
+Whether a latte-art heart ``looks good'' is a subjective judgement, yet learners want feedback on it.
+We ask whether one phone photo is enough to (i) tell a good pour from a poor one and (ii) suggest whether
+the milk or the pouring is the more likely problem. We photographed 55 of our own cups and each scored
+them 1--10, blind and independently. Our scores agreed only moderately (Spearman $\rho = 0.59$): we
+matched exactly on 5 photos and differed by three or more points on 18, because we weigh what makes
+latte art good differently. A ridge regression on frozen DINOv2 embeddings of the cup surface ranked good
+above not-good cups with ROC AUC 0.72 (95\% CI 0.56--0.84) in cup-grouped cross-validation, an optimistic
+estimate that mostly reflects separating hearts from other designs. Online photos scored by someone else
+made the model worse. Five measurements of the traced milk outline tracked our scores, and we use them for
+rule-based milk or pouring hints that are withheld whenever the outline cannot be trusted.
 \end{abstract}
 
 \section{Introduction}
-Latte art is the pattern a barista pours into the crema of an espresso drink with steamed milk. The simplest
-pattern, the heart, depends on two things a learner controls: the milk (how much air is added and how well
-it is textured) and the pour (height, flow rate, when the pitcher is dropped to the surface, and whether it
-stays on the cup's centre line). A poor heart can come from either, and learners often cannot tell which.
-Experienced baristas give this feedback by looking at the cup; a home learner usually has no one to ask.
+A latte-art heart depends on the milk (how much air is added and how smoothly it is textured) and on the
+pour (height, flow, when the pitcher drops to the surface, and whether it stays centred). A learner with a
+poor heart often cannot tell which went wrong, and has no barista to ask.
 
-This project asks whether a phone photo can stand in for that look. It is a small, original study: no public
-benchmark for latte-art quality exists that we could find, so we collected and scored our own photos. We
-originally planned a controlled experiment in which milk texture and drop-in timing were set on purpose for
-120 cups; the study we report instead uses the photos we were able to take and score in the time available,
-which makes the problem harder (uncontrolled angles, lighting and cups) but closer to how the tool would be used.
+We ask whether a phone photo can give that feedback. The target is not an objective quantity like a
+temperature: there is no ground truth for how good a heart looks, only people's judgements, and people
+differ. Some weigh symmetry and a crisp outline, others contrast, a glossy surface, or simply whether the
+pattern is the one that was intended. A model trained on such labels can at best learn the judgement of the
+people who scored the photos, and only as consistently as they agree with each other. We therefore measure
+how much our own two judgements agree before asking how well a model can reproduce them.
 
-Our contributions are:
-\begin{itemize}
-\item a blind scoring protocol and a set of 55 scored phone photos of our own cups, with an agreement
-analysis between the two raters (Section~\ref{sec:agree});
-\item a pipeline from photo to cup crop to milk outline, with DINOv2 embeddings and ten handcrafted features
-(Section~\ref{sec:methods});
-\item a carefully cross-validated comparison of good / not-good models, including a public online data set
-(Section~\ref{sec:models});
-\item a rule-based coach that names a likely milk or pouring cause only when the measurement is trustworthy,
-and a demo app (Section~\ref{sec:coach}).
-\end{itemize}
+Our contributions are: a set of 55 blindly double-scored photos of our own cups and an analysis of where
+and why the two raters differ (Section~\ref{sec:agree}); a pipeline from photo to cup crop to milk outline
+with DINOv2 embeddings and ten handcrafted features (Section~\ref{sec:methods}); a cross-validated
+comparison of good / not-good models, including a public online data set (Section~\ref{sec:models}); and
+a rule-based coach that names a likely milk or pouring cause only when its measurement can be trusted
+(Section~\ref{sec:coach}). We had planned a controlled 120-cup experiment with milk texture and drop-in
+timing set on purpose; the study reported here uses the uncontrolled photos we could collect and score in
+time.
 
 \section{Related Work}
-\textbf{Image quality and aesthetics.} Predicting human judgements of how good an image looks has been
-studied at scale with the AVA database of photographs rated by many viewers~\cite{murray2012ava}, and with
-deep networks that predict the whole distribution of ratings, such as NIMA~\cite{talebi2018nima}. These
-works have thousands of ratings per category; our setting has 55 photos and two raters, so we rely on a
-frozen pretrained network rather than training one, and we treat inter-rater agreement as the ceiling.
-
-\textbf{Food images.} Food-101~\cite{bossard2014food101} showed that food categories can be recognised from
-casual photos. Judging \emph{quality within one category} (a good versus a poor heart) is a finer task with
-far less data, and we are not aware of a published latte-art quality benchmark. The only related public data we
-found is a small Roboflow Universe set of latte-heart photos with one uploader's 1--10 scores~\cite{roboflow2023latte}.
-
-\textbf{Pretrained features for small data.} Self-supervised vision transformers such as
-DINOv2~\cite{oquab2024dinov2} produce general-purpose image embeddings that work well with simple linear
-models on small data sets, which suits our sample size. Classical tools complete the pipeline: the Hough
-transform for circles~\cite{duda1972hough}, Otsu thresholding~\cite{otsu1979} and $k$-means
-clustering~\cite{lloyd1982kmeans} for segmentation, ridge regression~\cite{hoerl1970ridge}, and weighted
-$\kappa$ for agreement on ordinal scores~\cite{cohen1968kappa}.
-
-\textbf{Evaluation with model selection.} When several models are compared on the same small data set,
-the best cross-validated score is biased upwards unless the selection is nested inside the
-validation~\cite{varma2006bias}. We nest hyperparameter search inside every outer fold, group repeated
-shots of one cup, and report how many configurations were tried.
+\textbf{Subjective image quality.} Predicting how good an image looks to people is studied with large
+rated collections such as AVA, where each photo has many ratings and their spread is part of the
+label~\cite{murray2012ava}; NIMA predicts that whole distribution of opinions rather than one
+score~\cite{talebi2018nima}. We have only two raters, so we treat their agreement as the ceiling for
+any model. \textbf{Food images.} Food-101 showed that dishes can be recognised from casual
+photos~\cite{bossard2014food101}; judging quality within one dish is finer and has far less data, and we
+found no latte-art quality benchmark beyond a small Roboflow set with one uploader's
+scores~\cite{roboflow2023latte}. \textbf{Small-data tools.} Self-supervised DINOv2
+embeddings~\cite{oquab2024dinov2} work well with linear models on small data. We also use the Hough
+transform~\cite{duda1972hough}, $k$-means~\cite{lloyd1982kmeans}, ridge regression~\cite{hoerl1970ridge},
+weighted $\kappa$~\cite{cohen1968kappa} and scikit-learn~\cite{pedregosa2011sklearn}, and we nest all
+model selection inside cross-validation, since selecting the best model on the same small data set biases
+its score upwards~\cite{varma2006bias}.
 
 \section{Methods}\label{sec:methods}
 \subsection{Data and scoring}
-We photographed 55 cups of our own latte art with phones (Table~\ref{tab:data}), mostly from above but
-without a fixed rig, so angle, distance, lighting, cup and background vary. Several cups were photographed
-more than once; shots whose whole-photo embeddings had cosine similarity above 0.93 were treated as one cup,
-giving 35 groups that are never split across training and test folds. Every photo had its metadata
-(including GPS) stripped and was renamed by a hash of its pixels before scoring, so file names and capture
-times reveal nothing.
+We photographed 55 of our own cups with phones (Table~\ref{tab:data}), mostly from above but without a
+fixed rig, so angle, lighting, cup and background vary. Photos had their metadata stripped and were renamed
+by a hash of their pixels. Repeat shots of one cup (whole-photo embedding cosine similarity above 0.93)
+form 35 groups that are never split across training and test folds.
 
-Both authors scored every photo from 1 (poor) to 10 (excellent) for the overall quality of the latte art,
-independently and without seeing the other's scores, using a browser tool that shows only the photo and a
-number. A photo is \emph{good} when the mean of the two scores is at least 6. The photos include hearts and
-other designs (rosettas, tulips, swans and free-pour or etched designs); design was not controlled.
+Each of us scored every photo from 1 (poor) to 10 (excellent) for overall latte-art quality, alone and
+without seeing the other's scores, in a browser tool that shows only the photo and a number. There were
+no anchor photos for points on the 1--10 scale, so each score reflects the rater's own sense of what looks
+good. A photo is \emph{good} when the mean of the two scores is at least 6. Most
+photos are hearts, with some rosettas, tulips, swans and free-pour designs.
 
 \begin{table}[t]
 \centering
-\caption{Our own photo set.}
+\caption{Our photo set.}
 \label{tab:data}
 \gentable{../results/tables/R1_data.tex}{make report-assets}
 \end{table}
 
 \subsection{Online data}
-The Roboflow \emph{latte-art-hearts} set~\cite{roboflow2023latte} (CC BY 4.0) has 115 photos with the
-uploader's 1--10 scores. We removed 31 files named as stock photos and 12 with watermarks, paintings,
-illustrations or text, leaving 72. Because the uploader's scores might not match our standard, Rater A also
-rescored all 72 with our scale; the two sets of scores agreed only weakly (Spearman 0.32). The photos
-themselves are not redistributed in our repository.
+The Roboflow \emph{latte-art-hearts} set~\cite{roboflow2023latte} (CC BY 4.0) has 115 photos with its
+uploader's 1--10 scores. Removing stock, watermarked and illustrated images left 72. Rater A rescored them
+on our scale; the uploader's and Rater A's scores agreed only weakly (Spearman 0.32), another sign of how
+personal the judgement is.
 
-\subsection{Finding the cup and cropping the surface}
-The liquid surface is found with circular Hough candidates~\cite{duda1972hough} for the centre, followed by
-the innermost dark-to-light radial edge ring around it (crema to cup wall) and a trimmed least-squares
-refit; the confidence is the fraction of rays with edge support. If the confidence is at least 0.3 the
-circle is used, otherwise a central disk with radius 40\% of the shorter image side. The radius is shrunk
-by 4\% to exclude the rim, everything outside is masked, and the crop is resampled to $512\times512$
-(Fig.~\ref{fig:pipeline}a--b). The rim was found in 54 of the 55 photos.
+\subsection{Cup crop, embeddings and models}
+Circular Hough candidates give the cup centre; the innermost dark-to-light radial edge ring around it is
+the liquid surface, refitted by trimmed least squares, with confidence equal to the fraction of rays with
+edge support. Below confidence 0.3 a central disk is used instead. The radius is shrunk by 4\%, the outside
+masked and the crop resampled to $512\times512$ (Fig.~\ref{fig:pipeline}a--b); the rim was found in 54 of
+55 photos. Each crop is embedded with frozen DINOv2 ViT-S/14 (384 dimensions), averaged over four
+rotations, since a cup's orientation says nothing about quality.
 
-\subsection{Embeddings and models}
-Each crop is embedded with the frozen DINOv2 ViT-S/14 network~\cite{oquab2024dinov2} (384 dimensions),
-averaged over four rotations (0, 90, 180 and 270 degrees), since a cup's orientation in the photo carries
-no information about quality. We compare (i) a logistic regression on good / not good, with balanced class
-weights, and (ii) a ridge regression~\cite{hoerl1970ridge} on the mean 1--10 score, whose predicted score
-is turned into a probability of good by a logistic fit on inner out-of-fold predictions. Features are
-standardised and the regularisation strength ($C$ or $\alpha \in \{1, 10, \dots, 10^5\}$) is chosen by
-inner cross-validation; all models use scikit-learn~\cite{pedregosa2011sklearn}. We also test whole-photo
-input, adding the 72 online photos to training, and a model trained only on the online photos.
+We compare a logistic regression on good / not good with a ridge regression on the mean 1--10 score,
+whose predicted score is mapped to a probability of good by a logistic fit on inner out-of-fold
+predictions. Features are standardised and the regularisation strength is chosen by inner
+cross-validation. We also try whole-photo input and adding the online photos to training.
 
 \subsection{Evaluation}
 All results on our photos are out-of-fold: 5-fold stratified cross-validation grouped by cup, repeated
-10 times with different splits, with a 3-fold grouped search for the hyperparameter inside each outer
-training fold. We report ROC AUC and balanced accuracy pooled over the out-of-fold predictions, with 95\%
-confidence intervals from 2000 bootstrap resamples of whole cups, and a permutation test (100 permutations,
-3 repeats) that shuffles labels between whole cups. Rater agreement uses Spearman $\rho$, quadratic
-weighted $\kappa$~\cite{cohen1968kappa} on the 1--10 scores and Cohen's $\kappa$ on good / not good.
+10 times, with a 3-fold grouped hyperparameter search inside each training fold. We report pooled ROC AUC
+and balanced accuracy with 95\% confidence intervals from 2000 bootstrap resamples of whole cups, and a
+permutation test that shuffles labels between whole cups.
 
-\subsection{Milk outline, features and coaching hints}\label{sec:coachmethod}
-Inside the crop, $k$-means with $k = 2$ on CIELAB pixels~\cite{lloyd1982kmeans} separates milk (the brighter
-cluster) from crema, followed by a morphological open and close and removal of components smaller than
-0.5\% of the disk (Fig.~\ref{fig:pipeline}c). Ten handcrafted features are measured on the milk mask $M$
-and crema $C$: contrast ($\bar L_M - \bar L_C$ and its Michelson form), edge sharpness (Sobel gradient in a
-2-pixel band around the outline, divided by contrast), boundary roughness
-($\text{perimeter}^2 / 4\pi\,\text{area}$), symmetry (best mirror IoU over axes), centre offset, coverage
-(milk area over disk area), number of components, bubble density (Laplacian-of-Gaussian blobs) and texture
-energy (variance of the Laplacian inside $M$).
-
-A trustworthy trace is required before any hint is given: the rim must be detected, some milk must be found,
-and the milk may cover at most 5\% of a 6-pixel band just inside the rim, since a heart sits inside the
-crema and a mask that runs along the rim has caught the cup wall or the whole surface. For each feature
-we wrote down, as baristas, which direction indicates a problem and whether it points at the milk, the
-pouring or either (for example, low coverage suggests a late drop-in, a pouring problem; soft edges suggest
-over-aerated milk). A rule is used only if, on our cleanly traced photos, the feature's Spearman correlation
-with our mean score has the expected sign and $|\rho| \ge 0.10$. A photo receives a hint when a used feature
-falls in the worst quarter of those photos, at most two hints are shown, and the headline says which area to
-work on first. These hints are rules informed by our data, not a trained diagnosis: telling a milk problem
-from a pouring problem from data would need cups poured with known causes.
+\subsection{Milk outline and coaching hints}\label{sec:coachmethod}
+$k$-means ($k = 2$) on CIELAB pixels separates milk from crema, cleaned by a morphological open and close
+(Fig.~\ref{fig:pipeline}c). Ten features of the milk mask are measured: contrast (two forms), edge sharpness,
+boundary roughness, symmetry, centre offset, coverage, number of pieces, bubble density and texture.
+Hints are given only for a trustworthy trace: the rim was found, milk was found, and the milk covers at
+most 5\% of a thin band inside the rim (a heart sits inside the crema, so a mask along the rim has caught
+the cup wall or the whole surface). For each feature we wrote down which direction suggests a problem and
+whether it points at the milk, the pouring or either; for example, a small heart suggests a late drop-in
+(pouring) and soft edges suggest over-aerated milk. A rule is used only if, on our cleanly traced photos,
+the feature correlates with our mean score in the expected direction ($|\rho| \ge 0.10$). A photo gets a hint
+when a used feature is in the worst quarter of those photos; at most two hints are shown. These are rules
+informed by our data, not a learned diagnosis: that would need cups poured with known causes.
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=\textwidth]{../results/figures/R1_pipeline.png}
-\caption{The pipeline on one of our photos: (a) the detected liquid surface (green), (b) the masked
-$512\times512$ cup crop that is embedded, (c) the traced milk outline used for the handcrafted features,
-and (d) the hints the demo shows for this cup.}
+\caption{The pipeline on one of our hearts: (a) detected liquid surface, (b) masked $512\times512$ crop
+that is embedded, (c) traced milk outline used for the features, (d) the hint the demo shows. Rater A
+scored this cup 1 and Rater B 5, an example of how differently the same heart can be judged.}
 \label{fig:pipeline}
 \end{figure*}
 
 \section{Results}
-\subsection{How much do two raters agree?}\label{sec:agree}
-Table~\ref{tab:agree} shows that our two raters agree moderately. Rankings correlate with
-$\rho = 0.59$, and we made the same good / not-good call on 75\% of photos ($\kappa = 0.44$). Rater B scored
-1.1 points higher on average, so absolute scores are less reliable than rankings. Using one rater's score to
-predict the other's good / not-good label gives AUC 0.78--0.83; this is a practical ceiling for any model
-trained on these labels. As a side note, we also asked an AI assistant to score 51 of the photos before it saw
-any model predictions; its scores barely tracked ours ($\rho = 0.18$) and were never used as labels.
+\subsection{Two raters, two tastes}\label{sec:agree}
+Our scores are clearly related but far from identical (Table~\ref{tab:agree}). Rankings correlate with
+$\rho = 0.59$ and we made the same good / not-good call on 75\% of photos ($\kappa = 0.44$). Only 5 of the
+55 photos received the same score from both of us, 15 were within one point, and 18 differed by three or
+more. The differences are systematic as well as random. Rater B scored higher on 35 photos and Rater A on
+15, by 1.1 points on average, and Rater A used the bottom of the scale far more (16 photos scored 1, against 2
+for Rater B). The largest disagreements show different ideas of what counts as good: a tulip scored 3 by
+Rater A and 10 by Rater B, and two hearts scored 2 and 9, and 2 and 8. In some of these, such as the tulip,
+one of us judged the cup against the heart we were trying to pour while the other judged the pattern on its
+own merits; in others, such as the heart in Fig.~\ref{fig:pipeline} (scored 1 and 5), we simply weighed its
+shape, contrast and finish differently. Disagreement was largest for middling cups (mean gap 2.7 points for
+mean scores 3--5.5, against about 2.0 for clearly poor or clearly good cups).
+
+This matters for the model in two ways. First, the label we train on, the mean of two scores, blends two
+tastes; a cup we disagree on gets a middling label that neither of us would have given. Second, one rater's
+score predicts the other's good / not-good call with AUC 0.78--0.83, which is a practical ceiling: a model
+cannot be expected to agree with us more than we agree with each other. As a side note, an AI assistant
+that scored 51 of the photos agreed with neither of us ($\rho = 0.18$ with our mean) and was not used.
 
 \begin{table}[t]
 \centering
@@ -191,32 +166,27 @@ any model predictions; its scores barely tracked ours ($\rho = 0.18$) and were n
 \end{table}
 
 \subsection{Can a model tell good from not good?}\label{sec:models}
-Table~\ref{tab:models} summarises the models. The best was ridge regression on the 1--10 score from cup-crop
-embeddings: AUC 0.72 (95\% CI 0.56--0.84), balanced accuracy 0.70, permutation $p = 0.04$. Predicting the
-score rather than the binary label helped, plausibly because the score carries more information per photo
-than a yes/no. Cropping to the cup surface helped compared with the whole photo, which also contains
-tables, saucers and hands. Fig.~\ref{fig:scores} shows the out-of-fold predictions: most cups scored 2--3
-are predicted below 0.5 and most cups scored 6 or more above it, while cups scored 3--5 are mixed.
+Table~\ref{tab:models} compares the models. The best was ridge regression on the 1--10 score from cup
+crops: AUC 0.72 (95\% CI 0.56--0.84), balanced accuracy 0.70, permutation $p = 0.04$, between chance (0.5) and
+our own agreement ceiling (0.78--0.83). Predicting the score rather than a yes/no label helped,
+as did cropping away the table and saucer. Fig.~\ref{fig:scores} shows that cups we both scored low or
+high are mostly placed correctly, while cups scored 3--5, where our opinions differed most, are mixed.
 
-Three caveats limit these numbers. First, about 16 model configurations were tried on these same photos
-before this one was chosen, so the $p$-value is not corrected for that search and the AUC is optimistic.
-Second, the lower end of the confidence interval is close to chance. Third, an earlier exploratory check
-(with one rater's labels and an earlier model) found AUC of only 0.60 (CI 0.35--0.83) among hearts alone,
-which suggests that much of the model's skill comes from separating hearts from other designs rather than
-from judging how good a heart is. Hearts were scored good twice as often as other designs (50\% of 26
-versus 20\% of 25 photos, using design tags assigned by an AI assistant), so design alone carries much of
-the signal.
+The estimate is optimistic: about 16 configurations were tried on these photos, and the interval's lower
+end is near chance. Much of the skill comes from design: hearts were scored good in 50\% of 26 photos but
+other designs in only 20\% of 25 (design tags assigned by an AI assistant), and an earlier check found AUC
+only 0.60 among hearts alone. The model has learned part of our preference for a well-formed heart, but
+not yet a fine sense of how good a heart is.
 
-The online photos did not help. A model trained only on the 72 Roboflow photos with their uploader's labels
-ranked our cups \emph{below} chance (AUC 0.34): the two sources disagree about what ``good'' means, and our
-cups look different from staged online photos. Adding the online photos to training, even with Rater A's
-rescoring, lowered the AUC on our own cups from 0.72 to 0.65.
+Online photos did not help. A model trained only on the 72 Roboflow photos and their uploader's scores
+ranked our cups \emph{below} chance (AUC 0.34): its uploader's idea of a good cup is not ours, and staged
+online photos look different from ours. Adding them to our training data, even rescored by Rater A, lowered
+the AUC on our cups from 0.72 to 0.65.
 
 \begin{table*}[t]
 \centering
-\caption{Good / not-good models evaluated on our 55 photos (out-of-fold; AUC and balanced accuracy pooled over
-10 repeats of 5-fold cross-validation grouped by cup; $p$ from a permutation test that shuffles whole cups).
-Chance is AUC 0.5.}
+\caption{Good / not-good models evaluated on our 55 photos (out-of-fold; 10 repeats of 5-fold cross-validation
+grouped by cup; $p$ from a permutation test that shuffles whole cups). Chance is AUC 0.5.}
 \label{tab:models}
 \gentable{../results/tables/R3_models.tex}{make report-assets}
 \end{table*}
@@ -225,22 +195,19 @@ Chance is AUC 0.5.}
 \centering
 \genfig{../results/figures/X3_own_crop_score_own.png}{make train-own}
 \caption{Out-of-fold predicted probability of good from the best model against the mean of our two scores.
-Dashed: the 0.5 decision threshold; dotted: the good threshold (mean score 6).}
+Dashed: 0.5 decision threshold; dotted: good threshold (mean score 6).}
 \label{fig:scores}
 \end{figure}
 
 \subsection{Milk or pouring?}\label{sec:coach}
-On all 55 photos none of the handcrafted features correlated clearly with our scores ($|\rho| \le 0.25$).
-Inspecting the traces showed why: on about two thirds of the photos the milk outline caught the cup wall,
-the saucer or the whole surface, because the photos were not taken straight down with a fixed rig. The
-trace check kept 20 photos (4 of them good). On those, five of the measures moved with our scores in the
-direction a barista would expect (Table~\ref{tab:coach}): larger hearts ($\rho = 0.44$), fewer broken pieces
-($-0.50$), smoother outlines ($-0.56$), sharper edges ($0.44$) and smoother texture ($-0.30$), plus a weak
-symmetry effect ($0.20$). Centre offset went the wrong way and contrast and bubble density showed nothing,
-so those rules are not used. In-sample, three of the four good cups received ``nothing stands out'', while
-cups scored 2--3 received milk or pouring hints. With 20 photos and nine rules tested, only boundary
-roughness and component count would pass a conventional 5\% threshold, so these hints are best read as
-plausible suggestions to try rather than a validated diagnosis, and the demo says so.
+On all 55 photos no feature correlated clearly with our scores ($|\rho| \le 0.25$), because on about two
+thirds of them the outline caught the cup wall, saucer or whole surface. The trace check kept 20 photos
+(4 good). On those, five measures moved with our scores as a barista would expect (Table~\ref{tab:coach}):
+larger hearts ($\rho = 0.44$), fewer broken pieces ($-0.50$), smoother outlines ($-0.56$), sharper edges
+($0.44$) and smoother texture ($-0.30$). Centre offset went the wrong way and contrast and bubbles showed
+nothing, so those rules are unused. In-sample, three of the four good cups get ``nothing stands out'' and
+the cups scored 2--3 get milk or pouring hints. With 20 photos and nine rules, only roughness and the number
+of pieces pass a 5\% threshold, so the hints are suggestions to try, not a diagnosis, and the demo says so.
 
 \begin{table}[t]
 \centering
@@ -250,28 +217,25 @@ when $\rho$ has the expected sign and $|\rho| \ge 0.10$.}
 \resizebox{\columnwidth}{!}{\gentable{../results/tables/R4_coach.tex}{make report-assets}}
 \end{table}
 
-\subsection{Demo}
-The demo app takes a photo or webcam image and shows the detected cup, the crop, the model's good / not-good
-lean with its cross-validated AUC, and the ``What to work on'' card with at most two hints, or a request to
-retake the photo straight down when the trace is not trustworthy. It warns when a photo is (nearly) one the
-model was trained on. We demonstrate it on two freshly poured cups in our video.
+The demo app takes a photo, shows the detected cup and crop, the model's good / not-good lean with its
+cross-validated AUC, and at most two hints, or asks for a straight-down retake when the trace cannot be
+trusted. We demonstrate it on two freshly poured cups in our video.
 
 \section{Conclusion}
-From a single uncontrolled phone photo, a frozen DINOv2 embedding of the cup surface with a ridge
-regression on our scores separated good from not-good latte art better than chance (AUC 0.72), but the
-evidence is modest: 55 photos from 35 cups, raters who agree only moderately, an optimistic estimate after
-model selection, and little skill among hearts alone. Public online photos with someone else's scores made
-things worse, which shows that both the photos and the labels need to come from the setting the tool will
-be used in. For coaching, simple measurements of the milk outline do track quality once the outline is
-traced correctly, and a tool that refuses to advise on an untrustworthy trace is more honest than one that
-always answers.
+What our model predicts is a judgement, not a measurement. Two people who pour and drink the same
+coffee scored the same 55 photos differently, matching exactly on only five, and that disagreement sets the
+ceiling for any model trained on our labels. Within that limit, a frozen DINOv2 embedding of the cup with a
+ridge regression on our scores separated good from not-good cups better than chance (AUC 0.72), mostly by
+recognising a well-formed heart. Scores from a stranger, through online photos, made the model worse,
+showing that a coach should learn the taste of the person it coaches. Simple measurements of the milk
+outline track our scores once the outline is traced correctly, and a coach that stays quiet when it cannot
+trust its measurement is more honest than one that always answers.
 
-The main limitations are the small sample, the uncontrolled photos (which defeat the outline on most cups),
-the mix of designs, and the fact that milk-versus-pouring causes were never observed. The most valuable next
-steps are a fixed overhead photo rig, many more hearts across the quality range, and cups poured with
-deliberately varied milk texture and drop-in timing, so that the coach can be trained and tested on known
-causes rather than written as rules. A prospective test on new cups with the model frozen would give an
-unbiased estimate of how well it works.
+The main limitations are the small sample, uncontrolled photos, the mix of designs and the unwritten scoring
+standard. Next steps are a written rubric with anchor photos so raters score more consistently, more raters
+so the label reflects a shared rather than a personal taste, a fixed overhead rig, more hearts across the
+quality range, and cups poured with deliberately varied milk and drop-in timing, so that the milk-or-pouring
+hints can be learned and tested rather than written as rules.
 
 \bibliographystyle{IEEEtran}
 \bibliography{refs}
