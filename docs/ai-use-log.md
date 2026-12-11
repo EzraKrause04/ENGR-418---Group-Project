@@ -706,3 +706,14 @@ anything it can't know (especially "Changed by hand").
   - Retraining from the moved file gave the same numbers.
 - **Files created or changed:** `configs/default.yaml`, `src/latte/goodmodel.py`, `scripts/train_external.py`, `app/score.py`, `tests/test_train_external.py`, `tests/test_score_app.py`, `README.md`, `labels/dev_team_scores.csv`, this log.
 - **Changed by hand afterwards:** _(student to fill in)_
+
+## 2026-12-11: Milk-or-pouring hints in the demo (make coach)
+
+- **At the keyboard:** Rater B
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Key prompts (summary):** "can you also have a way to give feedback based on its score rather better milk or better pouring technique?"; then "Yes, build it" after Claude explained that milk vs pouring can't be learned from our data (no cups with a known cause), only given as rules.
+- **Exploration first:** the ten handcrafted features on all 55 scored own photos (cup crop as in the good / not-good model) showed no clear link to the mean of score_A and score_B (all |rho| <= 0.25). A contact sheet showed why: on about two thirds of the photos the milk outline caught the cup wall, the saucer or the whole surface. On the 20 photos where it didn't (outline on at most 5% of the band inside the rim), coverage, n_components, boundary_roughness, edge_sharpness and texture_energy moved with the score (|rho| 0.30-0.56). 20 photos, 4 scored good, ten features, no correction: exploratory.
+- **Code:** `src/latte/coach.py` and `src/latte/coach.yaml` (rules: feature, problem direction, area milk / pouring / either, likely cause, tip; draft for the team to review), `scripts/fit_coach.py` and `make coach` (writes `models/coach.json`, `results/tables/X5_coach.csv`, `X5_coach_photos.csv`), a `coach:` block in `configs/default.yaml`, and a "What to work on" card in `app/demo.py` (`--no-coach` turns it off). A rule is used only if its feature tracks the score in the expected direction (|rho| >= 0.10); centre_offset, bubble_density and contrast_dL are not used. A hint is given when a feature is in the worst quarter of the 20 clean photos; at most two, with a headline (milk / pouring / either). No hints when the rim wasn't found, no milk was found, or the outline runs along the rim, with a retake tip instead.
+- **Verification:** `tests/test_coach.py` (9 tests: untrusted traces give no hints, a small heart gives a pouring hint, blurry edges a milk hint, unused rules never show, reference directions and thresholds); the full suite passes. The demo was checked in the browser on own photos: an untrusted trace gives the retake message, and a clean one gives two pouring hints with the honesty note. On the 20 clean photos, 3 of the 4 scored good get "Nothing stands out"; this is in-sample (the thresholds come from the same photos), not a test.
+- **Changed by hand afterwards:** _(student to fill in)_
+

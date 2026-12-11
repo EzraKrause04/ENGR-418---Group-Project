@@ -1,0 +1,56 @@
+dev_id,mean_score,how,edge_touch,clean,problem,contrast_dL,contrast_michelson,edge_sharpness,boundary_roughness,symmetry_iou,centre_offset,coverage,n_components,bubble_density,texture_energy
+own_006d5a19de,7.5000,rim,0.3056,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",37.3010,0.5967,0.1390,1.6061,0.8817,0.3677,0.5108,2.0000,45.0236,9.8975
+own_0326bfbaab,2.0000,centre,0.0407,False,the cup rim wasn't found,41.9494,0.3650,0.1672,1.0158,0.9253,0.2438,0.2273,2.0000,20.7876,15.9192
+own_089239d454,8.0000,rim,0.3787,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",27.0679,0.2943,0.1134,3.2516,0.4366,0.3549,0.2526,2.0000,9.9567,1.9913
+own_1780ae3642,2.5000,rim,0.0000,True,,26.9540,0.2072,0.1614,6.8158,0.6830,0.1283,0.4269,2.0000,6.4597,35.4162
+own_1bdbfdb46a,3.5000,rim,0.0000,True,,26.2579,0.1863,0.1743,4.0103,0.6280,0.1696,0.1937,2.0000,22.6818,1.1078
+own_23bf0a30d2,2.5000,rim,0.1399,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",29.3232,0.2508,0.1440,8.2204,0.5347,0.2832,0.3537,3.0000,11.5109,3.1138
+own_27dcb95abc,6.5000,rim,0.4757,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",16.0402,0.2374,0.1114,8.4573,0.7673,0.4372,0.3074,2.0000,42.3523,17.3111
+own_2912db55f8,7.0000,rim,0.0000,True,,25.0970,0.2558,0.0534,2.0827,0.6411,0.1939,0.3957,2.0000,11.0252,0.6251
+own_2c21075b91,6.5000,rim,0.5156,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",14.5428,0.2206,0.1221,7.9123,0.8284,0.4316,0.3344,2.0000,40.8952,14.3854
+own_34603600f7,2.0000,rim,0.0223,True,,22.9013,0.2513,0.0483,1.5804,0.7347,0.0998,0.2765,3.0000,24.4303,0.7507
+own_35a4ae7233,3.0000,rim,0.8662,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",20.3922,0.2544,0.3669,5.5672,0.9356,0.1640,0.6527,2.0000,15.0079,1.2972
+own_3b670ead7f,5.5000,rim,0.0272,True,,45.8426,0.5400,0.1751,1.0124,0.9913,0.1722,0.7403,1.0000,14.4736,0.8524
+own_3c340d4951,7.0000,rim,0.6150,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",23.5319,0.3266,0.2874,4.8080,0.8304,0.1051,0.6819,2.0000,38.9039,16.5055
+own_40426834ba,8.5000,rim,0.3603,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",55.6696,0.8013,0.3218,1.0123,0.9908,0.2415,0.6862,1.0000,96.0698,89.0965
+own_461612be0f,6.5000,rim,0.2429,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",18.7984,0.1213,0.3433,1.7513,0.4081,0.1139,0.2386,2.0000,23.7017,20.4822
+own_4947372bcf,6.0000,rim,0.3573,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",19.7251,0.2331,0.0512,7.6092,0.6384,0.4372,0.3656,1.0000,24.8188,23.7737
+own_4ccc4e169a,7.0000,rim,0.0000,True,,11.2344,0.2088,0.1455,1.4298,0.9758,0.1338,0.5814,1.0000,8.4510,3.0686
+own_4eecd2de1d,3.0000,rim,0.3421,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",48.5038,0.8112,0.2750,1.5868,0.9460,0.4417,0.4520,1.0000,37.5440,23.4532
+own_665f155b40,3.0000,rim,0.3545,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",56.3669,0.7218,0.2567,1.5761,0.9444,0.4466,0.4494,1.0000,46.7721,28.6170
+own_6c73a2d487,3.0000,rim,0.0000,True,,26.6589,0.2482,0.1480,4.8800,0.6945,0.2302,0.2067,1.0000,1.7971,59.0144
+own_7333ef72e6,2.0000,rim,0.0000,True,,30.7383,0.2945,0.0660,2.8498,0.7971,0.1312,0.3832,1.0000,16.9992,0.8832
+own_8d361357f8,6.5000,rim,0.3354,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",26.0859,0.2508,0.1107,12.4111,0.3454,0.0404,0.2212,3.0000,3.2056,0.4573
+own_9198cb0aa5,3.0000,rim,0.3146,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",51.7742,0.5922,0.1769,11.7013,0.8359,0.2441,0.5854,1.0000,28.8015,74.5322
+own_99ed8f97d3,3.0000,rim,0.3558,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",54.8712,0.7319,0.2583,1.5708,0.9436,0.4444,0.4513,1.0000,45.6550,26.3022
+own_9bf7090e90,7.5000,rim,0.1538,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",19.9740,0.1325,0.2235,1.7679,0.5032,0.2635,0.2523,4.0000,6.1683,1.1723
+own_a483a9b72a,7.5000,rim,0.3027,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",37.1299,0.5996,0.1418,1.5408,0.8875,0.3631,0.5165,2.0000,44.2465,10.2473
+own_a8304ce10a,2.0000,rim,0.1449,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",26.7872,0.2235,0.1659,6.8074,0.5457,0.2563,0.3635,3.0000,14.5707,3.4570
+own_a857e85b4e,6.0000,rim,0.2248,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",62.2713,0.6102,0.2032,1.0111,0.9914,0.0052,0.9498,1.0000,2.5256,1.3981
+own_b0c757b34a,6.0000,rim,0.3430,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",25.6404,0.2514,0.1105,12.4173,0.3643,0.0349,0.2234,3.0000,4.0798,0.4706
+own_b18c251412,2.0000,rim,0.3023,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",57.2543,0.9365,0.2522,1.0130,0.9820,0.2848,0.6175,1.0000,62.2657,62.1714
+own_b5236527c9,2.0000,rim,0.1419,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",27.0040,0.2241,0.1639,7.1008,0.5468,0.2562,0.3623,3.0000,14.0365,3.1704
+own_badeccf6ab,2.5000,rim,0.0000,True,,25.8116,0.1966,0.0982,6.9373,0.7052,0.1044,0.1699,1.0000,18.8934,0.7694
+own_bcd340dc12,2.5000,rim,0.0297,True,,19.8754,0.1795,0.0994,9.0219,0.5760,0.1048,0.2279,2.0000,10.9281,4.2987
+own_be4055b3a6,2.0000,rim,0.5684,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",12.6354,0.0854,0.1678,17.7336,0.4440,0.0941,0.4616,3.0000,31.1328,14.8502
+own_bf0ec17330,5.0000,rim,0.3453,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",49.0765,0.8189,0.2751,1.5755,0.9402,0.4435,0.4509,1.0000,39.1953,22.2937
+own_c7085a0411,5.0000,rim,0.3019,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",36.0592,0.6033,0.1492,1.6322,0.8761,0.3618,0.5159,2.0000,45.3636,10.8036
+own_d08b21fa87,2.5000,rim,0.0000,True,,26.3554,0.2474,0.1547,6.8786,0.6457,0.2391,0.2151,1.0000,2.1856,60.7715
+own_d297381e94,1.5000,rim,0.1603,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",29.0851,0.3631,0.0990,2.4591,0.8259,0.1761,0.5559,1.0000,21.2247,3.9836
+own_d7653947a1,4.5000,rim,0.0000,True,,29.3834,0.2958,0.0951,1.2774,0.9032,0.1788,0.3311,1.0000,60.0315,13.2869
+own_d7788233e7,6.0000,rim,0.6960,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",12.1590,0.1690,0.1947,23.9671,0.3564,0.0812,0.3026,6.0000,6.9454,8.1984
+own_dcaf3c2653,3.0000,rim,0.0000,True,,21.7878,0.2089,0.0779,3.6638,0.7128,0.2203,0.2586,1.0000,5.7312,3.1165
+own_e04eff57d3,2.0000,rim,0.0139,True,,24.4157,0.1912,0.0950,10.2515,0.4820,0.0851,0.2839,3.0000,18.6506,4.3682
+own_e14afc8755,2.5000,rim,0.0000,True,,36.9557,0.4385,0.1134,6.3430,0.7856,0.2393,0.4087,2.0000,32.8813,14.1294
+own_e178bd4e2f,1.0000,rim,0.1861,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",29.4522,0.3591,0.0993,3.2038,0.8224,0.2060,0.5506,1.0000,21.4190,3.3789
+own_e2a99dd14e,3.5000,rim,0.1777,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",29.8960,0.3555,0.0903,2.6989,0.8339,0.1694,0.6191,1.0000,17.9220,1.9640
+own_e73809b786,6.5000,rim,0.0192,True,,45.5665,0.5430,0.1934,1.0079,0.9917,0.1528,0.7616,1.0000,14.4736,0.9642
+own_ed1216941f,5.5000,rim,0.2982,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",31.7973,0.3358,0.0916,3.2754,0.4701,0.1852,0.2241,2.0000,14.3765,0.9111
+own_eedf12b209,3.0000,rim,0.1269,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",21.6331,0.1525,0.1404,5.2988,0.5948,0.1781,0.2786,5.0000,39.6324,58.4958
+own_f01a609eea,6.5000,rim,0.4679,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",62.9246,0.6241,0.2465,1.0269,0.9820,0.0007,0.9180,2.0000,7.4796,1.8237
+own_f02b3c7f0f,2.0000,rim,0.0000,True,,30.4311,0.2794,0.0666,2.1601,0.7225,0.1348,0.1261,2.0000,22.9246,1.2387
+own_f3c4e69626,2.5000,rim,0.0000,True,,36.4967,0.4168,0.1038,5.5259,0.7877,0.2422,0.4291,2.0000,29.3358,6.2113
+own_5bcc229e18,3.0000,rim,0.8601,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",4.8535,0.0352,0.8444,2.5014,0.6636,0.1227,0.3738,2.0000,8.2082,19.2358
+own_7e7397fe88,6.0000,rim,0.0000,True,,25.7429,0.1771,0.1126,2.3831,0.6867,0.2836,0.2943,1.0000,46.1407,0.3910
+own_c7c9ed98cd,5.5000,rim,0.1322,False,"the traced outline runs along the rim, so it probably caught the cup wall or the whole surface",29.2260,0.1930,0.1775,1.7958,0.6314,0.2421,0.2622,3.0000,23.5560,1.3606
+own_febcfcd68c,5.0000,rim,0.0000,True,,25.7954,0.1864,0.1094,2.4118,0.6855,0.2825,0.2927,1.0000,43.5665,0.3591

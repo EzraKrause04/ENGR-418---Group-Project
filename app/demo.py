@@ -28,6 +28,12 @@ score, the crop it saw, and its cross-validated AUC. A score model's predicted
 trained on, because then the answer is not a test. ``--good-model NAME`` picks
 another bundle in models/, ``--no-good`` turns it off.
 
+With ``models/coach.json`` (``make coach``) the page also shows "What to work on":
+whether the cup more likely needs work on the milk or on the pouring, with at most
+two hints. These are rules (src/latte/coach.yaml), not a trained model: each
+measured feature is compared with the team's own cleanly traced photos, and no
+hint is given when the milk outline can't be trusted. ``--no-coach`` turns it off.
+
 Privacy: the server listens on 127.0.0.1 only. Gradio keeps uploads in its
 temporary folder, and this app asks it to delete them after 10 minutes. Uploads
 are processed like ``make ingest`` (EXIF is applied, then dropped) and never
@@ -50,11 +56,13 @@ import gradio as gr  # noqa: E402
 import numpy as np  # noqa: E402
 from PIL import UnidentifiedImageError  # noqa: E402
 
+from latte.coach import CoachResult, coach, coach_params, load_reference, load_rules, trace_photo  # noqa: E402
 from latte.feedback import load_bundle, score_error_text  # noqa: E402
 from latte.goodmodel import GoodResult, GoodScorer, ModelUnavailable  # noqa: E402
 from latte.inference import Analysis, Embedder, analyse  # noqa: E402
 from latte.io import DEFAULT_CONFIG, cfg_path, cup_sort_key, load_config  # noqa: E402
 from latte.labels import available_cups  # noqa: E402
+from latte.overlay import MAGENTA, draw_outline  # noqa: E402
 
 CSS = """
 .lc-card { border-radius: 12px; padding: .9rem 1rem; background: var(--block-background-fill); }
@@ -65,6 +73,12 @@ CSS = """
 .lc-milk-shown { font-weight: 600; }
 .lc-muted { opacity: .7; font-size: .9rem; }
 .lc-warn { font-weight: 600; }
+.lc-head { font-size: 1.35rem; font-weight: 700; margin-bottom: .3rem; }
+.lc-tag { display: inline-block; font-size: .78rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
+          padding: .05rem .45rem; border-radius: 4px; margin-right: .4rem; }
+.lc-tag-milk { background: #e8dccb; color: #5a3d1e; }
+.lc-tag-pouring { background: #d6e4f0; color: #1f4466; }
+.lc-tag-either { background: #e4e4e4; color: #444; }
 h3.lc-h { margin: .2rem 0 .4rem; font-size: 1.05rem; }
 footer { display: none !important; }
 """
@@ -103,6 +117,40 @@ def render_good(res: GoodResult, scorer: GoodScorer) -> str:
     else:
         out += "<p class='lc-muted'>No cross-validation results were found for this exact model.</p>"
     return out + f"<p class='lc-muted'>{html.escape(GOOD_HONESTY)}</p>"
+
+
+AREA_LABEL = {"milk": "Milk", "pouring": "Pouring", "either": "Milk or pouring"}
+
+
+def coach_note(ref: dict[str, Any]) -> str:
+    """The honesty line under the hints, with the numbers from make coach."""
+    return (f"Rule-based hints, not a trained model: each measurement is compared with {ref.get('clean_photos', '?')} "
+            f"of our own photos where the heart was traced cleanly. On those photos the measurements tracked our "
+            f"scores only weakly, and which ones point at the milk or the pouring is our judgement, so treat these "
+            f"as <i>likely</i> causes to try, not a diagnosis.")
+
+
+def render_coach(res: CoachResult, ref: dict[str, Any] | None, leans_good: bool | None = None) -> str:
+    """HTML for the "What to work on" card."""
+    head = res.headline
+    if res.status == "ok" and not res.hints and leans_good:
+        head = "Looks good: nothing stands out compared with our own cups."
+    out = f"<h3 class='lc-h'>What to work on</h3><div class='lc-head'>{html.escape(head)}</div>"
+    for h in res.hints:
+        out += (f"<p class='lc-fix'><span class='lc-tag lc-tag-{h.area}'>{AREA_LABEL[h.area]}</span>"
+                f"{html.escape(h.cause)}. <b>Try:</b> {html.escape(h.tip)}.</p>")
+    if res.reason:
+        out += f"<p>{html.escape(res.reason)}</p>"
+    if ref and res.status == "ok":
+        out += f"<p class='lc-muted'>{coach_note(ref)}</p>"
+    return out
+
+
+def coach_view(trace: Any) -> np.ndarray:
+    """The crop the coach measured, with the traced milk outline."""
+    ov = trace.crop.copy()
+    draw_outline(ov, trace.milk.astype(np.uint8), MAGENTA, 3)
+    return ov
 
 
 def examples(cfg: dict[str, Any], given: list[str] | None, n: int = 4) -> tuple[list[str], str]:
@@ -159,9 +207,23 @@ def render(an: Analysis) -> tuple[str, str, str, str]:
 
 def build_ui(cfg: dict[str, Any], bundle: dict[str, Any] | None, example_paths: list[str],
              example_label: str = "Example cups (team photos)", embedder: Embedder | None = None,
-             good: GoodScorer | None = None) -> gr.Blocks:
+             good: GoodScorer | None = None, coach_ref: dict[str, Any] | None = None) -> gr.Blocks:
     embedder = embedder or Embedder(cfg, bundle)
-    empty = (None, None, "", "", "", "") + ((None, "") if good is not None else ())
+    rules, cparams = (load_rules(), coach_params(cfg)) if coach_ref is not None else (None, None)
+    empty = (None, None, "", "", "", "") + ((None, "") if good is not None else ()) \
+        + (("", None) if coach_ref is not None else ())
+
+    def with_coach(outs: tuple, an: Analysis, leans_good: bool | None) -> tuple:
+        if coach_ref is None:
+            return outs
+        try:
+            trace = trace_photo(an.photo, cfg)
+            return outs + (render_coach(coach(trace, coach_ref, rules, cparams), coach_ref, leans_good),
+                           coach_view(trace))
+        except Exception as err:
+            traceback.print_exc()
+            return outs + (f"<p class='lc-warn'>⚠️ The milk / pouring hints failed: {html.escape(type(err).__name__)}.</p>",
+                           None)
 
     def run(path: str | None):
         if not path:
@@ -178,16 +240,17 @@ def build_ui(cfg: dict[str, Any], bundle: dict[str, Any] | None, example_paths: 
             return empty
         score, fixes, milk, detail = render(an)
         if good is None:
-            return an.photo_overlay, an.crop_overlay, score, fixes, milk, detail
+            return with_coach((an.photo_overlay, an.crop_overlay, score, fixes, milk, detail), an, None)
         if bundle is None:
             score = ""  # no Overall-score model: the good / not-good card is the answer
         try:
             res = good.score(an.photo)
-            return an.photo_overlay, an.crop_overlay, score, fixes, milk, detail, res.crop, render_good(res, good)
+            return with_coach((an.photo_overlay, an.crop_overlay, score, fixes, milk, detail, res.crop,
+                               render_good(res, good)), an, bool(res.good))
         except Exception as err:
             traceback.print_exc()
             msg = f"<p class='lc-warn'>⚠️ The good / not-good model failed: {html.escape(type(err).__name__)}.</p>"
-            return an.photo_overlay, an.crop_overlay, score, fixes, milk, detail, None, msg
+            return with_coach((an.photo_overlay, an.crop_overlay, score, fixes, milk, detail, None, msg), an, None)
 
     with gr.Blocks(title=TITLE, analytics_enabled=False, delete_cache=(600, 600)) as ui:
         gr.Markdown(f"# ☕ {TITLE}\n{SUBTITLE}")
@@ -207,6 +270,11 @@ def build_ui(cfg: dict[str, Any], bundle: dict[str, Any] | None, example_paths: 
                         good_card = gr.HTML(elem_classes=["lc-card"])
                         good_crop = gr.Image(label="What the good / not-good model saw", interactive=False,
                                              height=240, buttons=["fullscreen"])
+                if coach_ref is not None:
+                    with gr.Row():
+                        coach_card = gr.HTML(elem_classes=["lc-card"])
+                        coach_img = gr.Image(label="What the hints measured (milk outline)", interactive=False,
+                                             height=240, buttons=["fullscreen"])
                 score = gr.HTML(elem_classes=["lc-card"])
                 with gr.Row(equal_height=True):
                     fixes = gr.HTML()
@@ -216,6 +284,8 @@ def build_ui(cfg: dict[str, Any], bundle: dict[str, Any] | None, example_paths: 
         outs = [found, surface, score, fixes, milk, details]
         if good is not None:
             outs += [good_crop, good_card]
+        if coach_ref is not None:
+            outs += [coach_card, coach_img]
         go.click(run, [photo], outs)
         photo.upload(run, [photo], outs)
     return ui
@@ -229,6 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--good-model", default=None,
                     help="good / not-good bundle in models/ (default: external.good_model in the config)")
     ap.add_argument("--no-good", action="store_true", help="don't show the good / not-good model")
+    ap.add_argument("--no-coach", action="store_true", help="don't show the milk / pouring hints")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     try:
@@ -256,8 +327,16 @@ def main(argv: list[str] | None = None) -> int:
         except ModelUnavailable as err:
             print(f"NOTE: no good / not-good model: {err}")
             good = None
+    coach_ref = None
+    if not args.no_coach:
+        try:
+            coach_ref = load_reference(cfg)
+            used = [k for k, v in coach_ref["rules"].items() if v.get("used")]
+            print(f"Loaded the milk / pouring hints ({len(used)} rules in use, from {coach_ref['clean_photos']} photos).")
+        except FileNotFoundError as err:
+            print(f"NOTE: no milk / pouring hints: {err}")
     paths, label = examples(cfg, args.examples)
-    ui = build_ui(cfg, bundle, paths, label, embedder, good)
+    ui = build_ui(cfg, bundle, paths, label, embedder, good, coach_ref)
     ui.launch(server_name="127.0.0.1", server_port=args.port, css=CSS, theme=gr.themes.Soft(), footer_links=[])
     return 0
 

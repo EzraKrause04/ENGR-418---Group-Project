@@ -141,6 +141,13 @@ grids:
   rf_max_depth: [3, 5, null]
 
 # --- Feedback engine (section 11) ---------------------------------------------
+coach:                             # milk-or-pouring hints in the demo (latte.coach, make coach)
+  ring_px: 6                       # band inside the rim used to check the milk outline
+  max_edge_touch: 0.05             # milk on more of that band -> outline not trusted, no hints
+  bad_quantile: 0.25               # hint when a feature is in the worst quarter of our cleanly traced photos
+  min_rho: 0.10                    # use a rule only if it tracks our mean score this much, in the expected direction
+  max_hints: 2
+
 feedback:
   score_round: 0.5
   min_contribution: -0.1           # score points; fixes shown only below this

@@ -1,0 +1,61 @@
+# Latte Coach: milk-or-pouring hints (rule-based). DRAFT for the team to review.
+#
+# Each rule says which way a measured feature goes when something is likely wrong
+# ("low" or "high"), whether that points at the milk, the pouring, or could be either,
+# and the cause and tip to show. Causes are always phrased as *likely* (brief section 2).
+#
+# A rule is used only if `make coach` finds that, on our own cleanly traced photos, the
+# feature moves with the team's mean score in the expected direction (|Spearman rho| at
+# least coach.min_rho in configs/default.yaml). The rest are kept here but never shown.
+# Nothing here is learned from cups with a known cause: we never poured the planned
+# thin / good / thick milk design, so "milk" vs "pouring" is our judgement, not a model's.
+#
+# Changelog
+# 2026-12-11  first draft (Claude Code, at Rater B's request); awaiting team review
+
+rules:
+  coverage:
+    bad: low
+    area: pouring
+    cause: "The heart is small for the cup: likely dropped in late"
+    tip: "Lower the pitcher to the surface when the cup is about half full"
+  n_components:
+    bad: high
+    area: pouring
+    cause: "The pattern broke into pieces: likely an unsteady flow"
+    tip: "Keep the flow steady and don't lift the pitcher mid-design"
+  symmetry_iou:
+    bad: low
+    area: pouring
+    cause: "The heart is lopsided: likely the pitcher drifted sideways"
+    tip: "Keep the spout on the cup's centre line and level the cup steadily"
+  centre_offset:
+    bad: high
+    area: pouring
+    cause: "The heart is off-centre: likely started away from the middle"
+    tip: "Start the pattern in the centre of the cup"
+  edge_sharpness:
+    bad: low
+    area: milk
+    cause: "Soft, blurry edges: likely milk too thick, or it sat too long"
+    tip: "Aerate a little less, and swirl and pour right after steaming"
+  boundary_roughness:
+    bad: high
+    area: either
+    cause: "A ragged outline: likely stiff or separated foam, or a wobbly pour"
+    tip: "Swirl the milk until it's glossy before pouring, then pour in one smooth motion"
+  texture_energy:
+    bad: high
+    area: milk
+    cause: "A rough, bubbly surface: likely big bubbles in the milk"
+    tip: "Purge the wand, keep the tip just under the surface, then tap and swirl before pouring"
+  bubble_density:
+    bad: high
+    area: milk
+    cause: "Lots of small bubbles: likely too much air or air added late"
+    tip: "Stretch the milk only at the start, then sink the tip to spin it smooth"
+  contrast_dL:
+    bad: low
+    area: either
+    cause: "Low contrast: likely the milk sank (poured from too high) or was too thin"
+    tip: "Bring the spout down to the surface sooner, and aerate a little longer"
