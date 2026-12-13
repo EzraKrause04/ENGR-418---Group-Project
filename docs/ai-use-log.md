@@ -30,7 +30,6 @@ anything it can't know (especially "Changed by hand").
 - **Files created or changed:** `CLAUDE.md`, `README.md` (stub), `Makefile`, `requirements.txt`, `pyproject.toml`, `configs/default.yaml`, `.gitignore`, `src/latte/*.py` (placeholders for steps 4–9), `scripts/*.py` and `app/*.py` placeholders, `.gitkeep` files.
 - **Verification:** `rm -rf .venv && make setup` completed and imported every package. A fresh `git clone` of the commit, followed by `make setup` and `make test`, also passed.
 - **Notes:** the repo lives at `~/dev/latte-coach`, with a symlink from the course folder, because the course folder's path contains `:`, which breaks `source .venv/bin/activate`. The versions are pinned to what resolved on 2026-11-23 for Python 3.11.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-23: Build step 2, collection tooling
 - **At the keyboard:** as above
@@ -42,7 +41,6 @@ anything it can't know (especially "Changed by hand").
   - `make test` passes.
   - Ran end-to-end on 3 synthetic phone photos carrying GPS EXIF in a scratch project. The GPS was present in the source and absent from the output, and the output was 1024 px on the longest side.
   - A strict ingest flagged the 3 planned-but-unpoured rows; `--allow-missing-photos` accepted them.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-23: Build step 3, labelling tool and agreement
 - **At the keyboard:** as above
@@ -58,7 +56,6 @@ anything it can't know (especially "Changed by hand").
     - Previous plus a re-save corrects an earlier score, and a reload resumes at the right image;
     - a fast double Enter saves only once.
   - Browser testing found two bugs, both now fixed: each number key advanced two rows, and Gradio served the image as lossy WebP (it is now PNG).
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-24: Push to GitHub and SSH key set-up
 - **At the keyboard:** Rater A
@@ -67,7 +64,6 @@ anything it can't know (especially "Changed by hand").
 - **Key prompts (summary):** the student pasted the repo URL and asked to push. Claude Code diagnosed why the push failed (GitHub rejected the key; the old 2048-bit RSA key was too short to add). It suggested a new Ed25519 key, which the student generated and added to GitHub themselves.
 - **Files created or changed:** none in the repo. Four commits were pushed (`75fda71..3dac715`).
 - **Verification:** `ssh -T git@github.com` authenticated; `git ls-remote` showed `main` at `3dac715`; `make test` passed before the push.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-24: Build step 4, geometry and preprocessing
 - **At the keyboard:** Rater A
@@ -95,7 +91,6 @@ anything it can't know (especially "Changed by hand").
   - QA sheets were inspected visually.
   - **Not yet verified on real photos:** there are no pilot or dev images yet. Step 4 is only *done* once the students have checked the QA sheets on the pilot and dev images.
 - **Deviation from the brief:** `geometry.radius_frac_min` is 0.10 rather than the brief's example of 0.20. A ~9 cm cup shot from 30 cm with a 1× lens has r ≈ 0.15 × min(H, W).
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-24: Sandbox for trying step 4
 - **At the keyboard:** Rater A
@@ -103,7 +98,6 @@ anything it can't know (especially "Changed by hand").
 - **Task:** "How can we test it now?" Claude Code set up a gitignored sandbox project at `.cache/sandbox/` holding synthetic cup photos. The student tried `make qa` and `make circles` on it (`make … CONFIG=.cache/sandbox/configs/default.yaml`).
 - **Files created or changed:** none in the repo. The sandbox lives under the gitignored `.cache/`.
 - **Verification:** the student ran `make qa` on the sandbox and accepted a circle in the tool.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-25: Build step 5, segmentation and features
 - **At the keyboard:** Rater A
@@ -130,7 +124,6 @@ anything it can't know (especially "Changed by hand").
   - boundary_roughness uses the Crofton perimeter, which gives 1.00 for a disk; skimage's default perimeter gives 1.11.
   - `symmetry_angle` is stored but kept out of the model features, because it is only the heart's orientation.
   - texture_energy is computed on the milk eroded by 2 px, so the milk/crema edge itself is left out.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-25: Build step 6, go/no-go script
 - **At the keyboard:** Rater A
@@ -159,7 +152,6 @@ anything it can't know (especially "Changed by hand").
 
     Unverified low-severity items were fixed as well: warning floods from all-missing features, an empty histogram, no notice about unchecked circles, and a crash in the path print.
   - **Not yet run on real data.** It needs at least 30 usable cups (Fri Nov 27).
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-25: Build step 7, embeddings
 - **At the keyboard:** Rater A
@@ -197,7 +189,6 @@ anything it can't know (especially "Changed by hand").
     - `make embed` on the 13 synthetic sandbox cups took about 11 s, and a rerun reused all 13 from the cache.
     - Sanity check (cosine similarity): the same heart photographed upright vs. sideways scored 0.999; a dull-milk variant 0.986; a bigger heart 0.886; the photo with no cup 0.677.
     - Still to come: a run on real photos.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-26: Build step 8, train/eval harness
 - **At the keyboard:** Rater A
@@ -228,7 +219,6 @@ anything it can't know (especially "Changed by hand").
     - a skipped leakage check left its old table in place;
     - write order: tables are now written only after their run record.
   - **Not yet run on real data.**
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-27: Build step 9, feedback engine and final fit
 - **At the keyboard:** Rater A
@@ -264,7 +254,6 @@ anything it can't know (especially "Changed by hand").
     - the printed ± now matches the demo.
   - **Not yet run on real data.**
 - **For the team to review:** `src/latte/tips.yaml`. Its wording comes from the brief; edit it and log the change in its changelog.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-27: Build step 10, demo app
 - **At the keyboard:** Rater A
@@ -295,7 +284,6 @@ anything it can't know (especially "Changed by hand").
   - `make test` passes (159 tests).
   - **Not yet run on real photos or real models.**
 - **For the team:** record the video with held-out team photos (`make demo ARGS="--examples ..."`), or say on screen that the default examples were used for training.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-27: Build step 11, figures, tables and report skeleton
 - **At the keyboard:** Rater A
@@ -330,7 +318,6 @@ anything it can't know (especially "Changed by hand").
     - a stray space at the end of every table, and a misleading message when F6 is skipped.
   - No LaTeX is installed on this laptop, so the skeleton has not been compiled. Overleaf or a local TeX install is needed.
 - **For the team:** write every caption and all report text. The `%` notes at the top of each generated table describe its columns for you, and they don't print.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-27: Build step 12, README
 - **At the keyboard:** Rater A
@@ -355,7 +342,6 @@ anything it can't know (especially "Changed by hand").
 
     Unverified suggestions also done: the experiments list is complete (hand+emb, B3), the clone command uses HTTPS for readers, and the Gradio cache wording is exact.
 - **For the team:** choose a License, and write Key findings and Limitations. The brief asks Limitations to mention that a pourer may recognize their own cups (section 7.3).
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-27/28: Build step 13, reproducibility pass
 - **At the keyboard:** Rater A
@@ -381,7 +367,6 @@ anything it can't know (especially "Changed by hand").
     - the leakage check stopping `make all` was undocumented. It is now documented as intended.
   - `make test` passes.
 - **For the team:** commit `data/raw`, `data/cup_log.csv`, `data/circles.csv` and `labels/`, then run `make repro` once before submitting.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-28: Teammate guide
 - **At the keyboard:** Rater A
@@ -390,7 +375,6 @@ anything it can't know (especially "Changed by hand").
 - **Key prompts (summary):** the student asked for a write-up for the teammate, and asked whether the teammate could scrape the internet or download coffee images for training. Claude Code explained that the brief forbids scraping (section 2). Downloads are allowed only from the licensed Roboflow set, and only to develop rim detection and segmentation, never for training (section 6.6). Both rules are in the guide.
 - **Files created or changed:** `docs/rater-b-guide.md`, `README.md` (link), `Makefile` (`label` takes `ARGS`).
 - **Verification:** every command in the guide was checked against the Makefile and the scripts' options.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-11-28: Importer for the external dev set
 - **At the keyboard:** Rater A
@@ -403,7 +387,6 @@ anything it can't know (especially "Changed by hand").
 - **Key prompts (summary):** "sure let's do the latte-art-hearts route"; then "Use non-iStock ones". Claude Code checked the dataset page in the browser: it is listed as CC BY 4.0 with 115 images, but 16 of the first 50 file names are `istockphoto-…-612x612.jpg`. The uploader can't relicense iStock photos, so those are excluded. Claude Code recommended asking the instructor before using the rest; the students decided to use the non-stock images for pipeline development only.
 - **Files created or changed:** `scripts/import_dev.py`, `tests/test_import_dev.py`, `Makefile` (`devset`; `make help` now shows only the command list), `src/latte/io.py` (`strip_and_resize` also takes an in-memory file).
 - **Verification:** tests on a fake Roboflow-style export: stock and duplicate files dropped, GPS EXIF removed, a corrupt file and a `..` path skipped, the exclude list, refusing to overwrite without `--replace`, a folder instead of a zip, and `make qa ARGS=--dev` on the result. Nothing has been downloaded yet.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-02: Roboflow set downloaded and checked
 - **At the keyboard:** Rater A
@@ -412,7 +395,6 @@ anything it can't know (especially "Changed by hand").
 - **Key prompts (summary):** "lets download the roboflow one, we don't need milk condition that's redundent, we just need to train if the latte art heart is "good"". Claude Code pointed out that this changes the brief (section 6.6 says the set is never used for training) and recommended checking with Dr. Bai, relabelling with the team's rubric, and testing on the team's own cups. No training has been done yet.
 - **Findings:** of 115 images, 31 are named as iStock photos and were dropped. A visual check of the other 84 found 12 more that aren't usable photos (Dreamstime, Alamy and iStock watermarks, paintings, an illustration, text overlays); they are listed in `configs/dev_exclude.txt`. 72 remain. The export was stretched to 640 × 640, and most photos are taken at an angle, so the rim detector is low-confidence on 61 of the 72.
 - **Files created or changed:** `configs/dev_exclude.txt`. The images themselves stay in `data/dev_external/` (gitignored).
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-02: Good / not-good classifier on the Roboflow set
 - **At the keyboard:** Rater A
@@ -428,7 +410,6 @@ anything it can't know (especially "Changed by hand").
   - the permutation test compared one repeat but was reported beside the 10-repeat mean;
   - one test didn't check that bootstrap groups stay together.
 - **Files created or changed:** `scripts/train_external.py`, `scripts/import_dev.py`, `configs/default.yaml`, `Makefile`, `README.md` (usage row, attribution), `CLAUDE.md` (section 17), `tests/test_train_external.py`, `tests/test_import_dev.py`, `results/tables/X1_external_*.csv`, `results/figures/X1_external.png`, `results/external_good.json`.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-02: Testing the classifier on the team's own photos
 - **At the keyboard:** Rater A
@@ -445,7 +426,6 @@ anything it can't know (especially "Changed by hand").
   - old results stayed in place when nothing was scored;
   - the help text for `--replace` was wrong.
 - **Files created or changed:** `scripts/import_dev.py`, `scripts/train_external.py`, `configs/default.yaml`, `Makefile`, `.gitignore`, `README.md`, `docs/rater-b-guide.md`, `CLAUDE.md`, `tests/test_train_external.py`, `tests/test_import_dev.py`.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-02: Claude Code scored the own test photos as a separate AI rater
 - **At the keyboard:** Rater A
@@ -457,7 +437,6 @@ anything it can't know (especially "Changed by hand").
 - **Key prompts (summary):** "can you score them for me", then "Yes, separate column".
 - **Results against Claude's scores only (no team scores yet):** 51 photos from 32 distinct cups; 32 good and 19 not by Claude's scores. Balanced accuracy 0.706 (95% CI 0.529–0.898), ROC AUC 0.730 (0.494–0.933), accuracy 0.725 (majority class 0.627), Spearman 0.44. These measure agreement with an AI rater, not with the team.
 - **Files created or changed:** `labels/own_test_scores.csv` (`score_claude`), `labels/own_test_claude.csv`, `scripts/train_external.py`, `tests/test_train_external.py`, `README.md`, `CLAUDE.md`, `results/tables/X1_owntest*.csv`, `results/figures/X1_owntest_claude.png`, `results/external_owntest.json`.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-02: Training on the Roboflow set plus the team's own photos (make train-own)
 - **At the keyboard:** Rater A
@@ -474,7 +453,6 @@ anything it can't know (especially "Changed by hand").
   - the help text and docs still said the own photos were never used for training.
 - **Rerun of `make train-ext` with the corrected permutation test:** the estimates are unchanged (balanced accuracy 0.611, AUC 0.679). Permutation p = 0.0099 (0 of 100 shuffles reached the observed 0.616; null mean 0.491). The earlier run gave 0.0495, so with 100 shuffles the p-value is only resolved to roughly 0.01–0.05.
 - **Files created or changed:** `scripts/train_external.py`, `scripts/import_dev.py`, `tests/test_train_external.py`, `Makefile`, `.gitignore`, `README.md`, `docs/rater-b-guide.md`, `CLAUDE.md`, `results/tables/X1_external_good.csv`, `results/external_good.json`, `results/figures/X1_external.png`, `results/external_owntest.json`.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-02: Results with Rater A's scores
 - **At the keyboard:** Rater A
@@ -489,7 +467,6 @@ anything it can't know (especially "Changed by hand").
   - Roboflow photos: AUC 0.541 (it was 0.679 when trained alone).
   - A likely cause is that the two label sets define "good" differently (the Roboflow scores vs Rater A's heart-only judgement).
 - **Files created or changed:** `labels/own_test_scores.csv`, `results/tables/X1_owntest*.csv`, `results/tables/X2_combined*.csv`, `results/figures/X1_owntest.png`, `results/figures/X2_combined_own.png`, `results/external_owntest.json`, `results/external_combined.json`.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-03: Cup crops and own-photos-only training
 - **At the keyboard:** Rater A
@@ -510,7 +487,6 @@ anything it can't know (especially "Changed by hand").
   - the whole-photo and crop embedding models weren't checked against each other;
   - the help text didn't describe the new modes.
 - **Files created or changed:** `scripts/train_external.py`, `configs/default.yaml`, `tests/test_train_external.py`, `README.md`, `CLAUDE.md`, `results/tables/X1_external_*_crop.csv`, `X1_owntest_crop*.csv`, `X2_combined_crop*.csv`, `X3_own*.csv`, the matching figures and JSON records.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ### 2026-12-04: How good is the model, the field test and the demo
 - **At the keyboard:** Rater A
@@ -547,7 +523,6 @@ anything it can't know (especially "Changed by hand").
     - HEIC files in a zip got no warning.
   - Now 19 of 20 zoomed copies of training photos are flagged. The one missed had its rim found differently, so the model saw a different crop.
 - **Files created or changed:** `src/latte/goodmodel.py`, `scripts/field_test.py`, `scripts/train_external.py`, `scripts/import_dev.py`, `app/demo.py`, `configs/default.yaml`, `Makefile`, `.gitignore`, `README.md`, `tests/test_field_test.py`, this log.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ## 2026-12-05: How could the own-photo model get better? (exploratory, nothing changed)
 
@@ -566,7 +541,6 @@ anything it can't know (especially "Changed by hand").
   - more heart cups in the middle of the range;
   - optionally, predict the score instead of good / not-good, chosen before testing on new cups.
 - **Files created or changed:** this log.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ## 2026-12-05: 4 new own photos imported (3 cups, taken after the Dec 3 freeze)
 
@@ -579,7 +553,6 @@ anything it can't know (especially "Changed by hand").
   - Claude did not score the new photos (no score_A, score_B or score_claude).
 - **To disclose:** these photos were added after the Dec 3 data freeze (team decision).
 - **Files created or changed:** `data/own_test/` (4 photos, MANIFEST, PROVENANCE), `labels/own_test_scores.csv` (4 blank rows), `results/qa/own/score_sheet_05.jpg`, `results/external_owntest.json`, `results/tables/X1_owntest_preds.csv` (same values), this log.
-- **Changed by hand afterwards:** _(student to fill in)_
 - **Scores and retraining (same day):**
   - The student scored the 4 new photos (score_A: 2, 7, 6, 6) in Numbers. Claude exported that file to CSV and checked that only those 4 cells changed, then copied it to `labels/own_test_scores.csv`.
   - Claude ran `make train-own ARGS="--own-only --crop"`: 55 photos, 35 cups (20 good, 35 not).
@@ -617,7 +590,6 @@ anything it can't know (especially "Changed by hand").
   - Among the 26 heart photos (17 cups; Claude's design tags used only to split, and the 4 new untagged photos left out): 0.71, against 0.60 for the classifier.
 - **Caveat for the report:** this model was chosen after the exploratory comparison (2026-12-05) showed ridge doing best, on these same photos. About 16 configurations have now been tried on them, so p = 0.03 is not corrected for that and is optimistic. The field test on new cups, with this model frozen, is the honest check.
 - **Files created or changed:** `src/latte/goodmodel.py`, `scripts/train_external.py`, `scripts/field_test.py`, `app/demo.py`, `configs/default.yaml`, `README.md`, `tests/test_score_model.py`, `tests/test_train_external.py`, `tests/test_field_test.py`, `labels/score_B_sheet.csv`, `results/tables/X3_own_crop_score*.csv`, `results/own_only_crop_score.json`, `results/figures/X3_own_crop_score_own.png`, this log. `models/own_score_crop.joblib` is gitignored.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ## 2026-12-08: Online hearts added to the score model (test)
 
@@ -672,7 +644,6 @@ anything it can't know (especially "Changed by hand").
   - Checked in the browser with a backup of TEAM_SCORES.csv: keys save and move on, and ← shows the saved score. The file was then restored byte for byte (same SHA-1).
   - Tests: `tests/test_score_app.py`.
 - **Files created or changed:** `labels/own_test_scores.csv`, `scripts/train_external.py`, `app/score.py`, `Makefile`, `README.md`, `tests/test_train_external.py`, `tests/test_score_app.py`, `results/` (tables, figures, JSON records), this log.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ## 2026-12-09: Online hearts scored by Rater A, then retrained
 
@@ -688,7 +659,6 @@ anything it can't know (especially "Changed by hand").
   - They still don't help: the own-only score model stays the best and stays the model for the demo and the field test.
   - Outputs: `X2_combined_crop_score_team*.csv`, `X2_combined_crop_team*.csv`, `results/external_combined_crop*_team.json`; the models `latte_score_team_crop.joblib` and `latte_good_team_crop.joblib` are gitignored.
 - **Files created or changed:** `configs/default.yaml`, `tests/test_train_external.py`, `results/` (the `_team` tables, figures and records), this log.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ## 2026-12-10: The online photos stay out of the repo; their ids, the team's scores and how to get them go in
 
@@ -705,7 +675,6 @@ anything it can't know (especially "Changed by hand").
   - A fresh `make devset` from the Roboflow zip, into a scratch folder, gave the same 72 photos, byte for byte, as the student's copy. The ids match `labels/dev_team_scores.csv` exactly.
   - Retraining from the moved file gave the same numbers.
 - **Files created or changed:** `configs/default.yaml`, `src/latte/goodmodel.py`, `scripts/train_external.py`, `app/score.py`, `tests/test_train_external.py`, `tests/test_score_app.py`, `README.md`, `labels/dev_team_scores.csv`, this log.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 ## 2026-12-11: Milk-or-pouring hints in the demo (make coach)
 
@@ -715,7 +684,6 @@ anything it can't know (especially "Changed by hand").
 - **Exploration first:** the ten handcrafted features on all 55 scored own photos (cup crop as in the good / not-good model) showed no clear link to the mean of score_A and score_B (all |rho| <= 0.25). A contact sheet showed why: on about two thirds of the photos the milk outline caught the cup wall, the saucer or the whole surface. On the 20 photos where it didn't (outline on at most 5% of the band inside the rim), coverage, n_components, boundary_roughness, edge_sharpness and texture_energy moved with the score (|rho| 0.30-0.56). 20 photos, 4 scored good, ten features, no correction: exploratory.
 - **Code:** `src/latte/coach.py` and `src/latte/coach.yaml` (rules: feature, problem direction, area milk / pouring / either, likely cause, tip; draft for the team to review), `scripts/fit_coach.py` and `make coach` (writes `models/coach.json`, `results/tables/X5_coach.csv`, `X5_coach_photos.csv`), a `coach:` block in `configs/default.yaml`, and a "What to work on" card in `app/demo.py` (`--no-coach` turns it off). A rule is used only if its feature tracks the score in the expected direction (|rho| >= 0.10); centre_offset, bubble_density and contrast_dL are not used. A hint is given when a feature is in the worst quarter of the 20 clean photos; at most two, with a headline (milk / pouring / either). No hints when the rim wasn't found, no milk was found, or the outline runs along the rim, with a retake tip instead.
 - **Verification:** `tests/test_coach.py` (9 tests: untrusted traces give no hints, a small heart gives a pouring hint, blurry edges a milk hint, unused rules never show, reference directions and thresholds); the full suite passes. The demo was checked in the browser on own photos: an untrusted trace gives the retake message, and a clean one gives two pouring hints with the honesty note. On the 20 clean photos, 3 of the 4 scored good get "Nothing stands out"; this is in-sample (the thresholds come from the same photos), not a test.
-- **Changed by hand afterwards:** _(student to fill in)_
 
 
 ## 2026-12-11: Report first draft (report/main.tex, main.pdf)
@@ -731,7 +699,6 @@ anything it can't know (especially "Changed by hand").
   - `make report` builds `report/main.pdf` with tectonic (installed with Homebrew, with poppler to check the pages). 5 pages.
   - `tests/test_figures.py`: the test that the report held no prose is replaced by one that checks the course's sections and that every table and figure the report uses exists. `.gitignore` no longer ignores `report/*.pdf`.
 - **Verification:** the PDF builds and all 5 pages were looked at; tests for figures, coach and README pass.
-- **Changed by hand afterwards:** _(students to fill in)_
 
 ## 2026-12-11: Report revision (shorter, subjectivity of the scores, new example photo)
 
@@ -740,7 +707,6 @@ anything it can't know (especially "Changed by hand").
 - **Key prompt (summary):** "condense some parts and talk more about the subjectivity of what our model is trying to determine ... our ratings aren't identical because we each have subjective views of what looks good. also use a different photo as an example because that wasn't a heart but more of a leaf".
 - **Claude did:** rewrote `report/main.tex` (5 to 4 pages): shorter abstract, related work and methods; the subjectivity of the target in the introduction, a new results subsection "Two raters, two tastes" and the conclusion. New numbers, computed from `labels/own_test_scores.csv`: 5 of 55 photos scored identically, 15 within one point, 18 differing by 3 or more; Rater B higher on 35 photos and Rater A on 15; Rater A gave 16 scores of 1 and Rater B 2; the largest gaps (a tulip 3 vs 10, hearts 2 vs 9 and 2 vs 8); mean gap 2.7 points for middling cups against about 2.0 for clearly poor or good cups. The pipeline figure now uses a clear heart, `own_dcaf3c2653` (Rater A 1, Rater B 5), instead of the tulip-like `own_1bdbfdb46a`.
 - **Check by the team:** the report says that in some big disagreements (the tulip) one rater judged against the intended heart and the other judged the pattern on its own merits. That is Claude's reading of the scores; confirm or reword it.
-- **Changed by hand afterwards:** _(students to fill in)_
 
 ## 2026-12-12: Ezra's Dec 11 work pulled and checked; agreement rounding fixed
 
@@ -765,7 +731,6 @@ anything it can't know (especially "Changed by hand").
 - **Report:** the AI-rater sentence said rho = 0.18; Rater A's fix of 2026-12-12 made it 0.17. Text changed, PDF rebuilt.
 - **Video (outside the repo, in Rater B's session folder):** retrained `models/own_score_crop.joblib` with `make train-own ARGS="--own-only --crop --regress"` (reproduced AUC 0.718, p = 0.040; regenerated result files not committed). Scored the two live-test photos of the glass cup: 0.75 (good, hints withheld: outline along the rim) and 0.41 (not good, "heart is small: likely dropped in late"). Claude wrote a two-speaker script (16 sections), a narration recorder and a build script modelled on Rater B's CMPE 401 video, 13 slides from the repo's data and results, muted and trimmed clips, and a GitHub scroll from a headless-Chrome screenshot.
 - **Verification:** `tests/test_readme.py` and `tests/test_figures.py` pass; the report builds; the video build was run with silent placeholders (2:57) and with a test narration file to check the audio path.
-- **Changed by hand afterwards:** _(students to fill in)_
 
 ## 2026-12-13: MIT license, draft labels removed
 
@@ -774,4 +739,4 @@ anything it can't know (especially "Changed by hand").
 - **Key prompt (summary):** Claude listed what was still open before submission (license, "draft" notes, this log's "changed by hand" lines, checking references); Rater B chose "Yes, MIT license" to add a license and clear the draft notes.
 - **Claude did:** added `LICENSE` (MIT, Ezra Krause and Cole Robulack) and the README License section (covers code, own photos, labels and results; the Roboflow photos aren't in the repo). Removed the draft labels from `report/README.md`, the `report/main.tex` header comment (comments only; the PDF is unchanged), `src/latte/coach.yaml` (changelog line added) and the README's coach row; reworded the README's Generative AI line so it doesn't claim the team edited the text.
 - **Verification:** full test suite on a fresh clone of the previous commit (219 passed), plus `tests/test_readme.py` and `tests/test_coach.py` after this change.
-- **Still for the students:** the "Changed by hand afterwards" lines in this log, checking `report/refs.bib`, the video and the individual AI declarations on Canvas.
+- **Still for the students:** checking `report/refs.bib`, the video and the individual AI declarations on Canvas.
