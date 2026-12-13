@@ -741,3 +741,17 @@ anything it can't know (especially "Changed by hand").
 - **Claude did:** rewrote `report/main.tex` (5 to 4 pages): shorter abstract, related work and methods; the subjectivity of the target in the introduction, a new results subsection "Two raters, two tastes" and the conclusion. New numbers, computed from `labels/own_test_scores.csv`: 5 of 55 photos scored identically, 15 within one point, 18 differing by 3 or more; Rater B higher on 35 photos and Rater A on 15; Rater A gave 16 scores of 1 and Rater B 2; the largest gaps (a tulip 3 vs 10, hearts 2 vs 9 and 2 vs 8); mean gap 2.7 points for middling cups against about 2.0 for clearly poor or good cups. The pipeline figure now uses a clear heart, `own_dcaf3c2653` (Rater A 1, Rater B 5), instead of the tulip-like `own_1bdbfdb46a`.
 - **Check by the team:** the report says that in some big disagreements (the tulip) one rater judged against the intended heart and the other judged the pattern on its own merits. That is Claude's reading of the scores; confirm or reword it.
 - **Changed by hand afterwards:** _(students to fill in)_
+
+## 2026-12-12: Ezra's Dec 11 work pulled and checked; agreement rounding fixed
+
+- **At the keyboard:** Rater A.
+- **Asked:** "what has ezra done", then pull and check it.
+- **Checked:**
+  - Pulled deb2ed4 (`make coach`), bc2c173 (report draft) and 0dd10e5 (report condensed).
+  - `make report` rebuilds `report/main.pdf`: 4 pages, no undefined references or citations. `make report-assets` regenerates R1–R4 byte for byte.
+  - In the demo, the "What to work on" card withholds hints with a reason on both example photos: the outline runs along the rim on one, and the rim isn't found on the other.
+  - On cleanly traced photos (`results/tables/X5_coach_photos.csv`, 20 of 55) it gives two hints. Cups scored well get them too: it names the weakest areas, not "looks good".
+- **Bug fixed** (Claude's, from 2026-12-08): `agreement_rows` rounded a mean of two raters to whole numbers before every measure, not only weighted kappa. That moved "AI rater vs team mean: Spearman" from 0.174 to 0.18; the A vs B numbers (whole scores) are unchanged. Now only weighted kappa rounds. `X1_owntest*.csv` and `R2_agreement.tex` were regenerated and the PDF rebuilt.
+  - **For the team:** the report text still says ρ = 0.18 in its results section. The generated table now says 0.17.
+- **Flagged for the team:** the draft says the model's skill "mostly reflects separating hearts from other designs" and cites AUC 0.60 among hearts. That was the old classifier with score_A only. The current score model with the mean of A and B gets AUC 0.669 among the 26 heart photos (17 cups; Claude's design tags used only to split; the 4 untagged new photos left out), against 0.718 overall.
+- **Files created or changed:** `scripts/train_external.py`, `tests/test_train_external.py`, `results/tables/X1_owntest*.csv`, `results/external_owntest*.json`, `results/tables/R2_agreement.tex`, `report/main.pdf`, this log.

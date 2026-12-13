@@ -607,7 +607,7 @@ def evaluate(scores: np.ndarray, prob: np.ndarray, groups: np.ndarray, thr: int,
 
 
 def _agreement(a: np.ndarray, b: np.ndarray, thr: int) -> dict[str, float]:
-    """Agreement between two raters' 1-10 scores (see agreement_rows)."""
+    """Agreement between two raters' 1-10 scores (see agreement_rows). Only weighted kappa rounds them."""
     from sklearn.metrics import cohen_kappa_score
 
     ga, gb = (a >= thr).astype(int), (b >= thr).astype(int)
@@ -617,7 +617,7 @@ def _agreement(a: np.ndarray, b: np.ndarray, thr: int) -> dict[str, float]:
         "spearman": float(spearmanr(a, b).statistic) if vary else np.nan,
         "same": float((ga == gb).mean()),
         "kappa": float(cohen_kappa_score(ga, gb)) if both(ga) or both(gb) else np.nan,
-        "wkappa": float(cohen_kappa_score(a.astype(int), b.astype(int), weights="quadratic",
+        "wkappa": float(cohen_kappa_score(np.round(a).astype(int), np.round(b).astype(int), weights="quadratic",
                                           labels=list(range(1, 11)))) if vary else np.nan,
         "diff": float(np.mean(b - a)),
         "a_ranks_b": float(roc_auc_score(gb, a)) if both(gb) else np.nan,
@@ -639,7 +639,7 @@ def agreement_rows(a: pd.Series, b: pd.Series, thr: int, labels: str, what: str,
 
     Spearman; the share of photos with the same good / not-good call; Cohen's
     kappa on good / not-good (agreement beyond chance); quadratic weighted
-    kappa on the 1-10 scores (integer scores; a mean of raters is rounded); the
+    kappa on the 1-10 scores (a mean of raters is rounded for this one only); the
     mean difference; and how well each rater's 1-10 score ranks the other's
     good / not-good call (ROC AUC: a ceiling to compare a model with). With
     ``groups`` (one per photo, aligned with a and b) and ``n_boot``, 95%
@@ -649,8 +649,6 @@ def agreement_rows(a: pd.Series, b: pd.Series, thr: int, labels: str, what: str,
     if len(d) < 2:
         return []
     x, y = d["a"].to_numpy(float), d["b"].to_numpy(float)
-    if not (np.all(x == np.round(x)) and np.all(y == np.round(y))):
-        x, y = np.round(x), np.round(y)  # weighted kappa needs whole scores
     est = _agreement(x, y, thr)
     ci = {k: (np.nan, np.nan) for k in est}
     if groups is not None and n_boot:

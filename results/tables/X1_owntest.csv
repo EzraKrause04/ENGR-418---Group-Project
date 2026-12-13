@@ -14,10 +14,10 @@ team,"score_A vs score_B: quadratic weighted kappa, 1-10 scores",0.4305,0.2497,0
 team,score_A vs score_B: mean difference (second minus first),1.1273,0.3833,1.8751,55,0.0
 team,score_A vs score_B: first's score ranks second's good / not-good: ROC AUC,0.8311,0.6931,0.935,55,0.5
 team,score_A vs score_B: second's score ranks first's good / not-good: ROC AUC,0.7829,0.6299,0.9095,55,0.5
-team vs claude,team mean vs Claude: Spearman,0.1835,,,51,0.0
+team vs claude,team mean vs Claude: Spearman,0.1742,,,51,0.0
 team vs claude,team mean vs Claude: same good / not-good call,0.5294,,,51,
-team vs claude,"team mean vs Claude: Cohen's kappa, good / not-good",0.1079,,,51,0.0
+team vs claude,"team mean vs Claude: Cohen's kappa, good / not-good",0.1245,,,51,0.0
 team vs claude,"team mean vs Claude: quadratic weighted kappa, 1-10 scores",0.1533,,,51,0.0
-team vs claude,team mean vs Claude: mean difference (second minus first),1.549,,,51,0.0
-team vs claude,team mean vs Claude: first's score ranks second's good / not-good: ROC AUC,0.6513,,,51,0.5
-team vs claude,team mean vs Claude: second's score ranks first's good / not-good: ROC AUC,0.5282,,,51,0.5
+team vs claude,team mean vs Claude: mean difference (second minus first),1.4804,,,51,0.0
+team vs claude,team mean vs Claude: first's score ranks second's good / not-good: ROC AUC,0.6554,,,51,0.5
+team vs claude,team mean vs Claude: second's score ranks first's good / not-good: ROC AUC,0.5564,,,51,0.5

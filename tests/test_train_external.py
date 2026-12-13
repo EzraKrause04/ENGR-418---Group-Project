@@ -446,3 +446,7 @@ def test_agreement_rows_kappa_ceiling_and_cup_cis():
     k = rows["quadratic weighted kappa, 1-10 scores"]
     assert 0.5 < k["estimate"] < 1 and np.isfinite(k["ci_low"])
     assert te.agreement_rows(a[:1], b[:1], 6, "team", "x") == []
+    half = a + 0.5                                               # a mean of two raters: only weighted kappa rounds
+    rows = {r["metric"].split(": ", 1)[1]: r for r in te.agreement_rows(a, half, 6, "team", "A vs mean")}
+    assert rows["mean difference (second minus first)"]["estimate"] == pytest.approx(0.5)
+    assert rows["Spearman"]["estimate"] == pytest.approx(1.0)
