@@ -766,3 +766,12 @@ anything it can't know (especially "Changed by hand").
 - **Video (outside the repo, in Rater B's session folder):** retrained `models/own_score_crop.joblib` with `make train-own ARGS="--own-only --crop --regress"` (reproduced AUC 0.718, p = 0.040; regenerated result files not committed). Scored the two live-test photos of the glass cup: 0.75 (good, hints withheld: outline along the rim) and 0.41 (not good, "heart is small: likely dropped in late"). Claude wrote a two-speaker script (16 sections), a narration recorder and a build script modelled on Rater B's CMPE 401 video, 13 slides from the repo's data and results, muted and trimmed clips, and a GitHub scroll from a headless-Chrome screenshot.
 - **Verification:** `tests/test_readme.py` and `tests/test_figures.py` pass; the report builds; the video build was run with silent placeholders (2:57) and with a test narration file to check the audio path.
 - **Changed by hand afterwards:** _(students to fill in)_
+
+## 2026-12-13: MIT license, draft labels removed
+
+- **At the keyboard:** Rater B
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Key prompt (summary):** Claude listed what was still open before submission (license, "draft" notes, this log's "changed by hand" lines, checking references); Rater B chose "Yes, MIT license" to add a license and clear the draft notes.
+- **Claude did:** added `LICENSE` (MIT, Ezra Krause and Cole Robulack) and the README License section (covers code, own photos, labels and results; the Roboflow photos aren't in the repo). Removed the draft labels from `report/README.md`, the `report/main.tex` header comment (comments only; the PDF is unchanged), `src/latte/coach.yaml` (changelog line added) and the README's coach row; reworded the README's Generative AI line so it doesn't claim the team edited the text.
+- **Verification:** full test suite on a fresh clone of the previous commit (219 passed), plus `tests/test_readme.py` and `tests/test_coach.py` after this change.
+- **Still for the students:** the "Changed by hand afterwards" lines in this log, checking `report/refs.bib`, the video and the individual AI declarations on Canvas.

@@ -1,4 +1,4 @@
-# Latte Coach: milk-or-pouring hints (rule-based). DRAFT for the team to review.
+# Latte Coach: milk-or-pouring hints (rule-based).
 #
 # Each rule says which way a measured feature goes when something is likely wrong
 # ("low" or "high"), whether that points at the milk, the pouring, or could be either,
@@ -11,7 +11,8 @@
 # thin / good / thick milk design, so "milk" vs "pouring" is our judgement, not a model's.
 #
 # Changelog
-# 2026-12-11  first draft (Claude Code, at Rater B's request); awaiting team review
+# 2026-12-11  written by Claude Code at Rater B's request
+# 2026-12-13  draft label removed for submission (Rater B)
 
 rules:
   coverage:
