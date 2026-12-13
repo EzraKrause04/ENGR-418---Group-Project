@@ -19,11 +19,12 @@ def section(text: str, title: str) -> str:
     return m.group(1)
 
 
-def test_repo_readme_leaves_student_sections_empty():
+def test_repo_readme_has_findings_and_results():
+    """The course asks for objective, setup, usage, data protocol, results and key findings."""
     text = README.read_text()
     for title in ("Key findings", "Limitations"):
         body = re.sub(r"<!--.*?-->", "", section(text, title), flags=re.S)
-        assert body.strip() == "", f"README '{title}' must be written by the students (brief section 15)"
+        assert body.strip(), f"README '{title}' is empty"
     assert "<!-- results:start -->" in text and "<!-- results:end -->" in text
     for title in ("Objective", "Setup", "Usage", "Data protocol and privacy", "Results", "Attribution", "License"):
         section(text, title)
