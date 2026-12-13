@@ -2,7 +2,7 @@
 
 Can one ordinary phone photo of a latte tell you whether the latte art is good, and whether to work on your milk or your pouring? A small machine-learning study on our own cups, with a demo app.
 
-ENGR 418 (Applied Machine Learning for Engineers), UBC Okanagan, team project by Ezra Krause and Cole Robulack. The report is [report/main.pdf](report/main.pdf).
+ENGR 418 (Applied Machine Learning for Engineers), UBC Okanagan, team project by Ezra Krause and Cole Robulack. The report is [report/main.pdf](report/main.pdf), and the 2.5-minute video is [video/LatteCoach_video.mp4](video/LatteCoach_video.mp4).
 
 ## Objective
 
@@ -106,6 +106,7 @@ features/              features.csv and cached embeddings
 models/                demo models (joblib, gitignored: rebuild with make train-own) and coach.json
 results/               tables (CSV + LaTeX), figures, QA sheets, per-run records
 report/                IEEEtran report: main.tex, refs.bib, main.pdf
+video/                 the project video (LatteCoach_video.mp4)
 docs/                  protocol, rubric, AI-use log
 tests/                 pytest suite on synthetic photos and fake studies
 ```

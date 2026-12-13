@@ -740,3 +740,9 @@ anything it can't know (especially "Changed by hand").
 - **Claude did:** added `LICENSE` (MIT, Ezra Krause and Cole Robulack) and the README License section (covers code, own photos, labels and results; the Roboflow photos aren't in the repo). Removed the draft labels from `report/README.md`, the `report/main.tex` header comment (comments only; the PDF is unchanged), `src/latte/coach.yaml` (changelog line added) and the README's coach row; reworded the README's Generative AI line so it doesn't claim the team edited the text.
 - **Verification:** full test suite on a fresh clone of the previous commit (219 passed), plus `tests/test_readme.py` and `tests/test_coach.py` after this change.
 - **Still for the students:** checking `report/refs.bib`, the video and the individual AI declarations on Canvas.
+
+## 2026-12-13: Project video added to the repo
+
+- **At the keyboard:** Rater B
+- **Tool:** Claude Code (Claude Opus 5.5)
+- **Claude did:** added `video/LatteCoach_video.mp4` (2:30, 1080p, 38 MB) at Rater B's request, linked from the README and listed in Repository layout. The video was assembled by Claude's build script from the team's own narration (both students recorded every line), the team's footage, demo screenshot and slides made from the repo's results; the build files stay outside the repo.
